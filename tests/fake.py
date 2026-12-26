@@ -30,6 +30,7 @@ class FakePhone:
         self.quiet, self.old = set(), False      # who may change Do Not Disturb; an Android before 12
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.view, self.after_input, self.notes, self.battery = "", None, "", (80, True)      # the screen's text, what a tap does, the notifications, percent and charging
+        self.roles, self.web, self.owner = {}, "com.google.android.webview", ""
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
             setattr(self, key, value)
@@ -51,6 +52,8 @@ class FakePhone:
         if text.startswith("echo maker="):
             lines = [f"{m.group(1)}={self.props.get(m.group(2), '')}" for m in re.finditer(r"echo (\w+)=\$\(getprop ([\w.]+)\)", text)]
             return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"
+        if text.startswith("for p in ") and "overlay lookup" in text:
+            return 0, "".join(f"@ {p} {self.packages[p]['label']}\n" for p in text[9:].split(";")[0].split() if self.packages.get(p, {}).get("label"))
         m = re.match(r'for o in (.*?); do echo "@ \$o"; appops get (\S+) \$o 2>&1; done$', text)
         if m:                                   # one switch by name: the value of the app's number first, then the app's own
             out = ""
@@ -107,14 +110,24 @@ class FakePhone:
         if a[:4] == ["pm", "list", "packages", "--uid"]:
             return 0, "".join(f"package:{n} uid:{a[4]}\n" for n in self.packages if self.uid(n) == a[4])
         if a[:3] == ["pm", "list", "packages"]:
-            flag = a[3] if len(a) > 3 else ""
+            flags = [w for w in a[3:] if w.startswith("-") and w != "--user"]
             def fits(n, p):
                 state = p.get("state", "ready")
-                return {"-3": not p["system"] and state != "removed", "-s": p["system"] and state != "removed", "-d": state == "disabled", "-u": True}.get(flag, state != "removed")
-            return 0, "".join(f"package:{n}\n" for n, p in self.packages.items() if fits(n, p))
+                kind = {"-3": not p["system"], "-s": p["system"], "-d": state == "disabled"}
+                return all(kind.get(f, True) for f in flags) and (state != "removed" or "-u" in flags)
+            return 0, "".join(f"package:{n}" + (f" uid:{p.get('uid', self.uid(n))}" if "-U" in flags else "") + "\n" for n, p in self.packages.items() if fits(n, p))
+        if a[:3] in (["cmd", "package", "query-activities"], ["cmd", "package", "resolve-activity"]):
+            key = "home" if "category.HOME" in text else "tv" if "LEANBACK" in text else "screen"
+            return 0, "".join(f"priority=0 match=0x108000\n{n}/.Main\n" for n, p in self.packages.items() if p.get(key) and self.ready(n)) or "No activity found\n"
+        if a[:3] == ["cmd", "role", "get-role-holders"]:
+            return 0, self.roles.get(a[-1].rsplit(".", 1)[-1], "") + "\n"
+        if a[:2] == ["dumpsys", "webviewupdate"]:
+            return 0, f"Current WebView Update Service state\n  Current WebView package (name, version): ({self.web}, 130.0.1)\n"
+        if a[:2] == ["dpm", "list-owners"] and self.owner:
+            return 0, f"1 owner:\nUser  0: admin={self.owner}/.Admin,DeviceOwner\n"
         if a[:3] == ["cmd", "package", "install-existing"]:
-            self.packages[a[3]]["state"] = "ready"
-            return 0, f"Package {a[3]} installed for user: 0\n"
+            self.packages[a[-1]]["state"] = "ready"
+            return 0, f"Package {a[-1]} installed for user: 0\n"
         if a[:2] == ["pm", "enable"]:
             self.packages[a[-1]]["state"] = "ready"
             return 0, f"Package {a[-1]} new state: enabled\n"
@@ -131,11 +144,17 @@ class FakePhone:
                 self.kills += 1                 # Android ends an app that loses a permission
             granted.add(a[-1]) if a[1] == "grant" else granted.discard(a[-1])
             return 0, ""
+        if a[:2] == ["pm", "uninstall"] and self.packages.get(a[-1], {}).get("stubborn"):
+            return 1, "Failure [DELETE_FAILED_INTERNAL_ERROR]\n"
+        if a[:2] == ["pm", "uninstall"] and a[-1] not in self.packages:
+            return 1, "Failure [not installed for 0]\n"
         if a[0] == "pm" and a[1] in ("disable-user", "uninstall"):
             if a[1] == "disable-user" or "--user" in a:
                 self.packages[a[-1]]["state"] = "disabled" if a[1] == "disable-user" else "removed"
             else:
                 del self.packages[a[-1]]
+            if a[1] == "disable-user":
+                return 0, f"Package {a[-1]} new state: disabled-user\n"
             return 0, "Success\n"
         if a[:2] == ["pm", "path"]:
             return (0, f"package:/data/app/{a[2]}/base.apk\n") if a[2] in self.packages else (1, "")
@@ -184,7 +203,7 @@ class FakePhone:
                 return 0, f"Unable to find package: {a[2]}\n"
             asked = "".join(f"      {x}\n" for x in sorted(p.get("requested", ())))
             given = "".join(f"      {x}: granted={'true' if x in p.get('granted', ()) else 'false'}\n" for x in sorted(p.get("requested", ())))
-            return 0, f"Packages:\n  Package [{a[2]}] (1a2b3c):\n    userId={self.uid(a[2])}\n    versionName=1.0\n" + (f"    requested permissions:\n{asked}    install permissions:\n{given}" if asked else "")
+            return 0, f"Packages:\n  Package [{a[2]}] (1a2b3c):\n    userId={self.uid(a[2])}\n    versionName=1.0\n    flags=[ SYSTEM HAS_CODE {'PERSISTENT ' if p.get('persistent') else ''}]\n" + (f"    requested permissions:\n{asked}    install permissions:\n{given}" if asked else "")
         if a[0] == "appops" or a[:2] == ["cmd", "appops"]:
             a = a[a.index("appops") + 1:]
             table = self.uid_ops if "--uid" in a else self.ops

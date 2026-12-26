@@ -30,6 +30,7 @@ KEYS = [
     Key("save_output", ("Ctrl+S",), "Save the command output as a file"),
     Key("clear_output", ("Ctrl+L",), "Empty the command output"),
     Key("remove", ("Delete", "Backspace"), "Take the selected app off the list", "in the list on the Sideload apps page"),
+    Key("mark", ("Space",), "Mark the selected app, or take the mark away", "in the list on the Uninstall apps page"),
     Key("help", ("F1", "Ctrl+H"), "Show help with these keys"),
     Key("close", ("Alt+F4", "Ctrl+Q"), "Close the program"),
 ]

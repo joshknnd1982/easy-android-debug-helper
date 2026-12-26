@@ -961,7 +961,7 @@ class ChangesPage(BasePage):
 
 # ----- Any command -------------------------------------------------------------------------------------------------
 
-DANGER = re.compile(r"(^|\s)(rm\s+-\w*[rR]\w*|flash\S*|erase|format|wipe\S*|-w|set-device-owner|remove-user|MASTER_CLEAR\S*|update|oem|pm\s+clear|reset-permissions|testharness)(\s|$)")
+DANGER = re.compile(r"(^|\s)(rm\s+-\w*[rR]\w*|flash\S*|erase|format|wipe\S*|-w|set-device-owner|remove-user|MASTER_CLEAR\S*|update|oem|uninstall|pm\s+(?:clear|disable\S*|hide|suspend)|reset-permissions|testharness)(\s|$)")
 PROGRAMS = [("shell", "device command (adb shell)"), ("adb", "adb"), ("fastboot", "fastboot"), ("scrcpy", "scrcpy"), ("etc1tool", "etc1tool"), ("hprof-conv", "hprof-conv"),
             ("sqlite3", "sqlite3"), ("aapt2", "aapt2"), ("apksigner", "apksigner"), ("zipalign", "zipalign"), ("sdkmanager", "sdkmanager"), ("avdmanager", "avdmanager"), ("emulator", "emulator")]
 EXPLORE = [      # title, how to list, how to read names, how to ask for help, how to use a chosen one

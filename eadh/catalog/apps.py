@@ -4,7 +4,7 @@ INTENT = "Intent, for example -a android.intent.action.VIEW -d https://example.c
 APKS = Param("files", "App files", "open_many", [])
 
 PAGES = [
-    Page("apps", "Apps", "List, remove, disable and inspect apps. To install files, use the Sideload apps page.", [
+    Page("apps", "Apps", "List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.", [
         C("List installed apps", "pm list packages {which} {path} {installer} {version} {uid} {user} {text}", "Each line is an app's package name.",
           CH("which", "Which apps", [("-3", "apps you installed"), ("", "all apps"), ("-s", "built-in apps"), ("-d", "disabled apps"),
              ("-e", "enabled apps"), ("-u", "also removed apps whose data is kept"), ("-q", "quarantined apps"), ("--apex-only", "system modules (APEX)"),

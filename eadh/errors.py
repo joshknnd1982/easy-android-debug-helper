@@ -72,7 +72,7 @@ KNOWN = [
     (r"INSTALL_FAILED_(?:INTERNAL_ERROR|DEXOPT|CONTAINER_ERROR|MEDIA_UNAVAILABLE|SESSION_INVALID|OTHER_STAGED)", "Android could not finish the installation because of a problem inside the device.", "Restart the device and try again. If it goes on, make free space on the device."),
     (r"INSTALL_FAILED|INSTALL_ACTIVATION_FAILED", "Android refused to install the app.", "Restart the device and try again. If it is refused again, get another version of the app."),
     (r"DELETE_FAILED_INTERNAL_ERROR", "Android did not remove this app. It is usually a built-in app, which cannot be deleted for good.",
-     "[Remove a built-in app for the present user] or [Turn an app off until it is used] gives nearly the same result, and can be taken back."),
+     "The Uninstall apps page removes built-in apps for you and can put them back. If the device refuses that too, it turns the app off."),
     (r"DELETE_FAILED_DEVICE_POLICY_MANAGER|active (?:device )?admin", "The app is a device administrator, so Android protects it from being removed or turned off.",
      "On the device, open Settings, Security, Device admin apps, and turn this app off there. Or use [Remove an administrator app]. Then try again."),
     (r"DELETE_FAILED_USER_RESTRICTED|DELETE_FAILED_OWNER_BLOCKED|DELETE_FAILED_FOR_CHILD_PROFILE|(?:install|uninstall)ing? .*(?:restricted|disallowed) by",

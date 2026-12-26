@@ -290,7 +290,7 @@ Enter fixes the selected line, after a question. **Fix all problems** leaves the
 Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device and Check-up, there is one page for each subject:
 
 <!-- pages: start -->
-- **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page.
+- **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.
 - **Opening, stopping and running apps**, 32 commands. Start apps and screens, stop apps, and control what runs in the background.
 - **Installing, advanced**, 12 commands. Every install command adb has. For normal use the Sideload apps page is easier.
 - **App switches (app-ops)**, 16 commands. Finer switches than permissions: what each app may do at this moment.
@@ -346,6 +346,7 @@ The Help window (F1) has the same list.
 - **Ctrl+S**: Save the command output as a file.
 - **Ctrl+L**: Empty the command output.
 - **Delete** or **Backspace**: Take the selected app off the list, in the list on the Sideload apps page.
+- **Space**: Mark the selected app, or take the mark away, in the list on the Uninstall apps page.
 - **F1** or **Ctrl+H**: Show help with these keys.
 - **Alt+F4** or **Ctrl+Q**: Close the program.
 <!-- keys: end -->

@@ -198,12 +198,13 @@ class State:
             if not found:
                 raise Unknown("the device did not say how loud it is")
             return found[1]
-        if kind == "state":
-            if key[2] not in self.packages("-u"):
+        if kind in ("state", "removed", "installed"):
+            who = f"--user {sh_quote(key[1])}" if kind != "installed" and key[1] else ""
+            if kind != "state":
+                return key[-1] in self.packages(who)
+            if key[2] not in self.packages(f"-u {who}".strip()):
                 raise Unknown("the app is not on the device")
-            return "off" if key[2] in self.packages("-d") else "on"
-        if kind in ("removed", "installed"):
-            return key[-1] in self.packages("")
+            return "off" if key[2] in self.packages(f"-d {who}".strip()) else "on"
         if kind in ("density", "size"):
             m = re.search(r"Override \w+: (\S+)", self.ask(f"wm {kind}"))
             return m.group(1) if m else None

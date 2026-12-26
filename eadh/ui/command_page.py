@@ -3,7 +3,7 @@ import os
 
 import wx
 
-from .. import paths, permissions
+from .. import paths, permissions, removal
 from ..catalog.core import Missing, build, preview
 from . import widgets as w
 from .base import BasePage
@@ -170,6 +170,10 @@ class CommandPage(BasePage):
             if p.kind == "save" and os.path.exists(values[p.key]) and not self.main.ask(f"{values[p.key]} already exists. Replace it?"):
                 self.controls[p.key].SetFocus()
                 return
+        protected = next((x for x in (removal.refuse(tool, args) for tool, args in steps) if x), "")
+        if protected:
+            self.main.tell(protected)
+            return
         text = preview(command, values, self.main.serial)
         if command.warn and not self.main.ask(f"{command.title}\n\n{command.warn}\n\n{text}"):
             self.main.say("Not run")

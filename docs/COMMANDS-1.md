@@ -4,7 +4,7 @@ Made by `tools/update_docs.py` from the program's own list. Words in angle brack
 
 ## Apps
 
-List, remove, disable and inspect apps. To install files, use the Sideload apps page.
+List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.
 
 - List installed apps: `adb shell pm list packages <which> <path> <installer> <version> <uid> <user> <text>`
 - Show everything about an app: `adb shell dumpsys package <package>`

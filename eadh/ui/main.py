@@ -71,6 +71,7 @@ class MainWindow(wx.Dialog):
         from .checkup_page import CheckupPage
         from .notices_page import NoticesPage
         from .pages import AnyPage, ChangesPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
+        from .removal_page import RemovalPage
         from .screen_page import ScreenPage
         outer = wx.BoxSizer(wx.VERTICAL)
         self.device_choice = w.choice(self, outer, "Device", ["No device"])
@@ -78,7 +79,7 @@ class MainWindow(wx.Dialog):
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
-        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage)]
+        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
         self.any_page = self.pages[-1]

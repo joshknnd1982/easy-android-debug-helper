@@ -201,7 +201,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
         seen.append(window.current.title)
         assert window.FindFocus() is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
-    assert len(set(seen)) == len(window.pages) == 34 and window.current is window.pages[0]
+    assert len(set(seen)) == len(window.pages) == 35 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
     assert window.current is window.pages[-1]
     press(window, wx.WXK_PAGEDOWN, ctrl=True)
@@ -223,7 +223,7 @@ METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "s
 
 
 def test_every_documented_key_works(window, monkeypatch):
-    assert set(PRESS) | {"remove"} == {k.id for k in keys.KEYS}
+    assert set(PRESS) | {"remove", "mark"} == {k.id for k in keys.KEYS}
     hits = []
     for name in set(METHOD.values()) - {"on_explain"}:
         monkeypatch.setattr(window, name, lambda *a, _n=name, **k: hits.append(_n))
@@ -750,6 +750,65 @@ def test_errors_are_told_in_plain_words_with_a_workaround(window, monkeypatch):
     page.line.SetValue("aapt2 dump x")
     page.on_run()
     assert "aapt2 is not installed on this PC. What you can do: " in window.told[-1]
+
+
+def test_uninstall_page(window, monkeypatch):
+    """Bloatware is marked with one button, one app is kept with Space, the rest goes and comes back; the system stays."""
+    from eadh.ui.removal_page import RemovalPage
+    phone = window.phone
+    for name in ("com.facebook.katana", "com.facebook.appmanager", "com.netflix.mediaclient", "com.android.systemui", "com.android.settings"):
+        phone.packages[name] = dict(system=True)
+    page = open_page(window, RemovalPage)
+    assert pump(lambda: len(page.shown_apps) == 3, 5)
+    assert [a.name for a in page.shown_apps] == ["Facebook", "Facebook App Manager", "Netflix"]
+    page.mark_all()
+    assert window.FindFocus() is page.list and speech.spoken[-1].startswith("3 apps marked.") and page.list.text(0).startswith("Facebook, marked, The Facebook app.")
+    page.list.choose(2)
+    page.toggle()
+    assert speech.spoken[-1] == "Not marked. 2 apps marked" and "marked" not in page.list.text(2)
+    page.uninstall()
+    finish(window)
+    assert "2 built-in apps will be removed" in window.asked[-1] and "Netflix" not in window.asked[-1]
+    assert speech.spoken[-1] == "2 apps removed." and phone.packages["com.facebook.katana"]["state"] == "removed" and phone.ready("com.netflix.mediaclient")
+    assert pump(lambda: len(page.shown_apps) == 1, 5)
+    page.show.SetSelection(4)
+    page.fill(True)
+    assert [a.name for a in page.shown_apps] == ["Facebook", "Facebook App Manager"]
+    page.on_run()                                                                   # in this list Ctrl+R puts back
+    finish(window)
+    assert speech.spoken[-1] == "1 app is on the device again." and phone.ready("com.facebook.katana")
+    assert pump(lambda: len(page.shown_apps) == 1, 5)
+    page.show.SetSelection(5)
+    page.words.SetValue("systemui")
+    page.fill(True)
+    assert page.list.text().startswith("com.android.systemui, protected")
+    page.toggle()
+    assert "protected and cannot be marked" in speech.spoken[-1] and not page.marked
+    page.on_enter(page.list)
+    assert "is protected" in window.told[-1] and "What you can do: " in window.told[-1] and not window.job
+    page.on_explain()
+    assert "part of Android" in speech.spoken[-1]
+    page.show.SetSelection(3)
+    page.words.SetValue("game")
+    page.fill(True)
+    page.uninstall()
+    finish(window)
+    assert "This cannot be undone:\ncom.example.game" in window.asked[-1] and "com.example.game" not in phone.packages
+    window.answer = False
+    page.words.SetValue("")
+    page.show.SetSelection(0)
+    page.fill(True)
+    page.uninstall()
+    assert not window.job and phone.ready("com.netflix.mediaclient")
+
+
+def test_single_commands_protect_the_system(window):
+    page = next(p for p in window.pages if isinstance(p, CommandPage) and p.page.id == "apps")
+    window.show_page(window.pages.index(page))
+    page.show_command(next(c for c in page.page.commands if c.title == "Remove a built-in app for the present user"))
+    page.controls["package"].SetValue("com.android.systemui")
+    page.on_run()
+    assert "com.android.systemui is protected" in window.told[-1] and not window.job
 
 
 def test_connection_errors_and_lost_devices_have_a_workaround(window):

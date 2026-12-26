@@ -39,7 +39,7 @@ REAL = [
     ("adb.exe: failed to install x.apk: Failure [INSTALL_FAILED_DEPRECATED_SDK_VERSION: App package must target at least SDK version 24, but found 19]", "very old apps"),
     ("Error: Could not access the Package Manager.  Is the system running?", "Wait a minute"),
     ("cmd: Can't find service: package", "Wait a minute"),
-    ("Failure [DELETE_FAILED_INTERNAL_ERROR]", "Remove a built-in app for the present user"),
+    ("Failure [DELETE_FAILED_INTERNAL_ERROR]", "Uninstall apps page"),
     ("Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]", "Device admin apps"),
     ("Failure [not installed for 0]", "List installed apps"),
     ("Exception occurred while executing 'grant':\njava.lang.IllegalArgumentException: Unknown package: com.zzz\n\tat com.android.server.pm.Foo.bar(Foo.java:12)", "no app with this name"),
@@ -141,8 +141,8 @@ def test_the_named_commands_pages_and_buttons_exist():
     for _p, what, do in errors.KNOWN:
         for name in re.findall(r"\[([^\]]+)\]", what + do):
             assert name in titles, name
-    from eadh.ui import checkup_page, notices_page, pages, screen_page
-    known = {p.title for p in catalog.PAGES} | {k.title for m in (pages, screen_page, notices_page, checkup_page) for k in vars(m).values() if isinstance(k, type) and getattr(k, "title", "")}
+    from eadh.ui import checkup_page, notices_page, pages, removal_page, screen_page
+    known = {p.title for p in catalog.PAGES} | {k.title for m in (pages, screen_page, notices_page, checkup_page, removal_page) for k in vars(m).values() if isinstance(k, type) and getattr(k, "title", "")}
     for text in every_text():
         for name in re.findall(r"\b(?:the|the page) ((?:[A-Z][\w-]*)(?: [\w-]+){0,6}?) page\b", text):
             assert name in known, (name, text)
