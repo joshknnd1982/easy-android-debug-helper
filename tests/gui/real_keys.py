@@ -1,5 +1,6 @@
 """Press every documented key on a real keyboard queue and see that the window reacts. This takes over the keyboard, so it
 only runs on GitHub's test machines, never on a person's PC. Started by: python tests/run_gui.py --keys"""
+import ctypes
 import os
 import pathlib
 import sys
@@ -9,7 +10,6 @@ import time
 if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("This test takes over the keyboard. It only runs on GitHub's test machines.")
 
-import win32api  # noqa: E402
 import win32con  # noqa: E402
 import win32gui  # noqa: E402
 
@@ -29,14 +29,17 @@ hits, problems, focus = [], [], []
 EXTENDED = (win32con.VK_NEXT, win32con.VK_PRIOR)            # without this flag Windows takes them for the keys on the number pad
 
 
+press_key = ctypes.windll.user32.keybd_event                # the same function in pywin32 312 sends key 0 on ARM64
+
+
 def key(code, ctrl=False, shift=False, pad=False):
     vk = VK.get(code) or (win32con.VK_F1 + code - wx.WXK_F1 if wx.WXK_F1 <= code <= wx.WXK_F12 else code)
     held = [k for k, on in ((win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift)) if on]
     flag = win32con.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED and not pad else 0
     for k in [*held, vk]:
-        win32api.keybd_event(k, 0, flag if k == vk else 0, 0)
+        press_key(k, 0, flag if k == vk else 0, 0)
     for k in [vk, *reversed(held)]:
-        win32api.keybd_event(k, 0, win32con.KEYEVENTF_KEYUP | (flag if k == vk else 0), 0)
+        press_key(k, 0, win32con.KEYEVENTF_KEYUP | (flag if k == vk else 0), 0)
     time.sleep(0.25)
 
 
@@ -59,6 +62,9 @@ def typist(window):
             for pad in (False, True) if code in (wx.WXK_PAGEDOWN, wx.WXK_PAGEUP) else (False,):
                 hits.clear()
                 key(code, ctrl, shift, pad)
+                end = time.monotonic() + 5
+                while not hits and name != "devices" and time.monotonic() < end:       # a busy machine may need a moment
+                    time.sleep(0.05)
                 if name != "devices" and hits != [METHOD.get(name, "on_run")]:
                     problems.append(f"{name}: {code} {'on the number pad ' if pad else ''}gave {hits}")
     wx.CallAfter(window.device_choice.SetFocus)
