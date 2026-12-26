@@ -6,7 +6,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, keys, log, newreader, paths, repair, rescue, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
@@ -322,7 +322,21 @@ class MainWindow(wx.Dialog):
             if needs and not (self.device and (self.device.ready or waits)):
                 self.tell(self.status_text())
                 return
-        self.start_job(title, lambda job: self.do_steps(job, steps))
+        self.start_job(title, lambda job: self.do_steps(job, steps), lambda ok: ok and self.offer_new(steps))
+
+    def offer_new(self, steps):
+        """After one of adb's own install commands: ask which screen reader and speech engine to use, as after sideloading."""
+        files = [a for tool, args in steps if tool == "adb" and args and args[0] in ("install", "install-multiple", "install-multi-package") for a in args[1:] if a.lower().endswith(".apk")]
+        new = {}
+        for file in files:
+            try:
+                new.setdefault(apkinfo.read_apk(file).package, []).append(file)
+            except (apkinfo.NotAnApk, OSError, ValueError):
+                log.info("an installed file could not be read again")
+        new.pop("", None)
+        if new:
+            self.apps_cache.clear()
+            self.set_up(new)
 
     def do_steps(self, job, steps):
         outs, failed = [], None
@@ -578,6 +592,66 @@ class MainWindow(wx.Dialog):
                           "Or press Open the device's speech settings, and choose another voice or language on the device.")
         self.start_job(f"Resetting {name}", work, done)
 
+    def repair(self):
+        """Caches, sound settings and the speech engine: the usual causes of speech that stops, stutters or is one-sided."""
+        if self.job:
+            self.say(f"{self.job.title} is still running. Press Escape to stop it.")
+            return
+        parts = self.ask_repair() if self.ready() else None
+        if not parts:
+            return
+        if repair.VOICE in parts and not self.ask("Resetting the speech engine deletes its settings and the voices that were downloaded. This cannot be undone. "
+                                                  "The device then needs the internet to get a voice again, and it can be silent until then.\n\nReset the speech engine?"):
+            parts.discard(repair.VOICE)
+            if not parts:
+                self.say("Nothing was changed")
+                return
+        serial = self.serial
+
+        def work(job):
+            job.result = repair.repair(job.sh, parts, job.report, job.stop, job.raw)
+            return job.result.ok, job.result.summary
+
+        def done(ok):
+            result = job.result
+            if result and result.undo:
+                kept = self.settings["undo_speech"].setdefault(serial, {})
+                for key, value in result.undo.items():
+                    kept.setdefault(key, value)
+                self.settings.save()
+            for page in self.pages:
+                if page.built:
+                    page.device_changed()
+            if ok:
+                wx.CallLater(2500, self.ask_repaired, serial)
+        if self.start_job("Fixing speech and sound", work, done):
+            job = self.job
+
+    def ask_repair(self):
+        """Returns the chosen parts, or None."""
+        with w.Dialog(self, "Fix speech and sound problems", (640, 330)) as d:
+            w.reading_box(d, d.box, "What happens", 90, 1, "Choose what to do. The screen reader and the speech engine are started again at the end, so speech stops for a moment. "
+                          "Speech rate, pitch and volume can be put back with Undo the last rescue. Sound settings can be put back with Ctrl+Shift+Z.")
+            boxes = [(key, w.check(d, d.box, label, on)) for key, label, on in repair.PARTS]
+            d.finish(first=boxes[0][1])
+            d.FindWindow(wx.ID_OK).SetLabel("Fix now")
+            if d.ShowModal() != wx.ID_OK:
+                return None
+            parts = {key for key, box in boxes if box.GetValue()}
+        if not parts:
+            self.say("Nothing was chosen, so nothing was changed")
+        return parts
+
+    def ask_repaired(self, serial):
+        if self.closing or self.job or self.serial != serial or self.ask("Do speech and sound work now?"):
+            return
+        if self.ask("A restart clears the memory of Android itself and starts its sound system again. That often helps.\n\nAfter a restart the device can be silent until it is unlocked with its PIN, pattern or password. "
+                    "Only you can do that, on the device.\n\nRestart the device now?"):
+            self.run_steps("Restart the device", [("adb", ["reboot"])])
+        else:
+            self.tell("What you can do: press F9 to bring speech back with a working speech engine. Or on the Speech rescue page, press Try the next engine. "
+                      "Or press Ctrl+Shift+F again, and also choose Reset the speech engine.")
+
     # ----- a new screen reader or speech engine --------------------------------------------------------------------
 
     def set_up(self, new=None):
@@ -596,6 +670,8 @@ class MainWindow(wx.Dialog):
             answer = self.ask_setup(found, found["new"])
             if answer:
                 self.start_setup(serial, *answer)
+            elif new:
+                self.say("Nothing was changed. The new apps are on the device. Press F8 when you want to choose.")
         if not new:
             self.say("Looking for screen readers and speech engines")
 
@@ -615,8 +691,12 @@ class MainWindow(wx.Dialog):
 
         def rows(packages, name, on):
             return [keep] + [name(p) + (f", {p}" if name(p) != p else "") + (", just installed" if p in new else "") + (", in use" if p in on else "") for p in packages]
-        with w.Dialog(self, "Set up a screen reader and speech engine", (620, 330)) as d:
-            w.reading_box(d, d.box, "What happens", 90, 1, "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
+        count = lambda n, word: [f"{n} new {word}{'s' if n != 1 else ''}"] if n else []
+        several, news = len(fresh) > 1 or len(new & set(engines)) > 1, " and ".join(count(len(fresh), "screen reader") + count(len(new & set(engines)), "speech engine"))
+        if several:
+            self.say(f"{news} are on the device. Choose which screen reader and which speech engine you want to use together.")
+        with w.Dialog(self, "Which screen reader and speech engine do you want to use together?" if several else "Set up a screen reader and speech engine", (620, 330)) as d:
+            w.reading_box(d, d.box, "What happens", 90, 1, (f"{news} are on the device. Choose one of each. The others stay on the device, and with F8 you can choose again at any time.\n" if several else "") + "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
                           "so you do not have to allow anything on the device. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
             reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in fresh else 0)
             engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, [found["engine"]]), 1 if engines and engines[0] in new else 0)
@@ -783,7 +863,7 @@ class MainWindow(wx.Dialog):
         """Only a person can tell whether the device speaks. No puts back the screen reader, its volume key shortcut and the engine."""
         if self.closing:
             return
-        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, press Ctrl+Shift+Z or remove the app."):
+        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, press Ctrl+Shift+Z or remove the app. Then you can choose another combination."):
             self.settings["undo_speech"].pop(serial, None)
             self.settings.save()
             return
@@ -795,6 +875,8 @@ class MainWindow(wx.Dialog):
         def done(_ok):
             if engine and self.ask(f"Some speech engines need a voice first, which you download in their own app. Open {newreader.engine_name(engine)} on the device now?"):
                 self.start_job("Opening the app", lambda job: (True, "It is open on the device.") if newreader.open_app(job.sh, engine) else (False, "This engine has no app of its own to open. What you can do: open the device's speech settings on the Speech rescue page, and download a voice there."))
+            elif self.ask("Do you want to choose another combination of screen reader and speech engine?"):
+                self.set_up()
         self.start_job("Putting the former speech back", work, done)
 
     # ----- options, help, keys -------------------------------------------------------------------------------------
@@ -850,7 +932,7 @@ class MainWindow(wx.Dialog):
                 self.show_page(self.book.GetSelection() + (-1 if back else 1))
                 return
             if shift:
-                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech}.get(code)
+                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech, ord("F"): self.repair}.get(code)
             elif ord("0") <= code <= ord("9"):
                 self.show_page((code - ord("1")) % 10)
                 return

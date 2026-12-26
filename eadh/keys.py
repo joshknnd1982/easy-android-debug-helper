@@ -21,6 +21,7 @@ KEYS = [
     Key("stop", ("Escape",), "Stop the command that is running"),
     Key("rescue", ("F9", "Ctrl+Shift+S"), "Speech rescue: bring speech back on the phone at once"),
     Key("normal", ("F3", "Ctrl+Shift+V"), "Normal speech: put speech rate, pitch and volume back to normal"),
+    Key("repair", ("Ctrl+Shift+F",), "Fix speech and sound problems: clear caches, normal sound settings, fresh speech engine"),
     Key("setup", ("F8", "Ctrl+Shift+N"), "Set up a new screen reader or speech engine on the device"),
     Key("full", ("F7", "Ctrl+Shift+A"), "Full access for the screen reader and speech engine, without root or Shizuku"),
     Key("take_back", ("Ctrl+Shift+Z",), "Take back all changes that this program made on the device"),

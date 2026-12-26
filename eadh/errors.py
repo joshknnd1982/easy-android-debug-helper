@@ -30,6 +30,8 @@ STAGE = "Restart the device and try again. If it goes on, restart the PC too."
 
 # (what the tools write, what it means, what a person can do). The first one that fits is used, so the special ones come first.
 KNOWN = [
+    (r"clearing only the cache needs Android 13", "This Android version can only delete all data of an app, not its cache alone. So nothing was deleted.",
+     "Use [Free space by trimming all caches]. It clears only caches, on all Android versions."),
     # ----- a maker's lock, and rights
     (r"GRANT_RUNTIME_PERMISSIONS|REVOKE_RUNTIME_PERMISSIONS|WRITE_SECURE_SETTINGS|INJECT_EVENTS|MANAGE_APP_?OPS_MODES",
      "This phone's maker blocks this until one more switch is on.", MAKER),
@@ -225,6 +227,7 @@ KNOWN = [(re.compile(pattern, re.I | re.M), what, do) for pattern, what, do in K
 
 # Exit numbers that say something when no text does.
 CODES = {
+    124: ("The device did not finish the command in time, so it was stopped.", "Try again. To clear a cache, use [Free space by trimming all caches], because some devices do not let a PC clear the cache of one app."),
     126: ("The device does not allow this program to run.", NO_COMMAND),
     127: ("This device's Android version does not have this command.", NO_COMMAND),
     137: ("Android ended the command, often because memory was short.", "Close all apps, or restart the device, then try again."),

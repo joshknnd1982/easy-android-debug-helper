@@ -85,6 +85,37 @@ def back(sh, before: list, undo: dict) -> None:
     rescue.put_shortcut_back(sh, undo)
 
 
+def _clean(sh, app) -> str:
+    """Delete an app's data and give it the same access again. Returns "" or the reason why it did not work."""
+    package = app.package
+    granted, ops, others = set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
+    r = sh(f"pm clear {sh_quote(package)}")
+    if looks_failed(r.code, r.out) or "Success" not in r.out:
+        return r.why
+    app.refresh()
+    for permission in sorted(granted - app.granted):
+        sh(f"pm grant {sh_quote(package)} {permission}")
+    for op, mode in ops.items():
+        if mode != "default" and app.ops.get(op) != mode:
+            sh(f"appops set {sh_quote(package)} {op} {mode}")
+    for power in POWERS:
+        if power.key in others and not app.state(power):
+            app.change(power, True)
+    return ""
+
+
+def fresh_engine(sh, package: str) -> tuple:
+    """Delete a speech engine's own settings and voices. It stays chosen and keeps its access. sh as for fresh_reader."""
+    name, app = engine_name(package), Reader(sh, package)
+    app.refresh()
+    reason = _clean(sh, app)
+    if reason:
+        return False, f"{name} was not reset. {reason}"
+    if rescue.current_engine(sh) != package:
+        rescue.put_setting(sh, "tts_default_synth", package)
+    return True, f"{name} is as it was when it was new. If it stays silent, it may have to download its voice again, so the device needs the internet."
+
+
 def fresh_reader(sh, package: str, report=None) -> tuple:
     """Delete a screen reader's own settings, because its own speed, pitch, volume and voice cannot be read or changed from a PC.
     Android also takes its permissions away then, so they are given again. Returns (worked, sentence).
@@ -94,22 +125,11 @@ def fresh_reader(sh, package: str, report=None) -> tuple:
     services = screenreader.enabled_services(sh)
     if not app.refresh() or not services:
         return False, f"{name} is not on. What you can do: press F9 to turn a screen reader on, then try again."
-    granted, ops, listeners = set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
-    r = sh(f"pm clear {sh_quote(package)}")
-    if looks_failed(r.code, r.out) or "Success" not in r.out:
-        rescue.restart_services(sh, services)
-        return False, f"The settings of {name} were not reset. {r.why}"
-    tell(f"The settings of {name} are as they were when it was new.")
-    app.refresh()
-    for permission in sorted(granted - app.granted):
-        sh(f"pm grant {sh_quote(package)} {permission}")
-    for op, mode in ops.items():
-        if mode != "default" and app.ops.get(op) != mode:
-            sh(f"appops set {sh_quote(package)} {op} {mode}")
-    for power in POWERS:
-        if power.key in listeners and not app.state(power):
-            app.change(power, True)
+    reason = _clean(sh, app)
     rescue.restart_services(sh, services)
+    if reason:
+        return False, f"The settings of {name} were not reset. {reason}"
+    tell(f"The settings of {name} are as they were when it was new.")
     component = next(s for s in services if s.startswith(package + "/")) if any(s.startswith(package + "/") for s in services) else services[0]
     for attempt in range(6):
         if is_running(sh, component):

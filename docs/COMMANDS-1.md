@@ -27,7 +27,7 @@ List, remove, disable and inspect apps. To install files, use the Sideload apps 
 - Archive an app: `adb shell pm archive <user> <package>`
 - Bring back an archived app: `adb shell pm request-unarchive <user> <package>`
 - Delete an app's data: `adb shell pm clear <user> <package>`
-- Delete only an app's cache: `adb shell pm clear --cache-only <user> <package>`
+- Delete only an app's cache: `adb shell if [ "$(getprop ro.build.version.sdk)" -ge 33 ]; then timeout 20 pm clear --cache-only <user> <package>; else echo "Error: clearing only the cache needs Android 13"; exit 1; fi`
 - Free space by trimming all caches: `adb shell pm trim-caches <size>`
 - Set the default home screen: `adb shell cmd package set-home-activity <user> <package>`
 - Forget an app's Open by default choices: `adb shell pm clear-package-preferred-activities <package>`

@@ -30,6 +30,7 @@ class FakePhone:
         self.quiet, self.old = set(), False      # who may change Do Not Disturb; an Android before 12
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.view, self.after_input, self.notes, self.battery = "", None, "", (80, True)      # the screen's text, what a tap does, the notifications, percent and charging
+        self.old, self.slow, self.caches = False, False, 300
         self.roles, self.web, self.owner = {}, "com.google.android.webview", ""
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
@@ -52,6 +53,8 @@ class FakePhone:
         if text.startswith("echo maker="):
             lines = [f"{m.group(1)}={self.props.get(m.group(2), '')}" for m in re.finditer(r"echo (\w+)=\$\(getprop ([\w.]+)\)", text)]
             return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"
+        if text.startswith("timeout "):                         # toybox: 124 when the time is over, 127 where there is no such tool
+            return (127, "/system/bin/sh: timeout: not found\n") if self.old else (124, "") if self.slow else self.shell(text.split(" ", 2)[2])
         if text.startswith("for p in ") and "overlay lookup" in text:
             return 0, "".join(f"@ {p} {self.packages[p]['label']}\n" for p in text[9:].split(";")[0].split() if self.packages.get(p, {}).get("label"))
         m = re.match(r'for o in (.*?); do echo "@ \$o"; appops get (\S+) \$o 2>&1; done$', text)
@@ -156,6 +159,11 @@ class FakePhone:
             if a[1] == "disable-user":
                 return 0, f"Package {a[-1]} new state: disabled-user\n"
             return 0, "Success\n"
+        if a[:2] == ["df", "-k"]:
+            return 0, f"Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/block/dm-9 115000000 90000000  {(9000 - self.caches) * 1024}  91% /data\n"
+        if a[:2] == ["pm", "trim-caches"]:
+            self.caches = 0
+            return 0, ""
         if a[:2] == ["pm", "clear"]:
             self.packages[a[-1]].pop("granted", None)            # Android takes the permissions away with the data
             on = self.secure.get("enabled_accessibility_services", "").split(":")

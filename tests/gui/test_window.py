@@ -214,11 +214,11 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
          "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "explain": [(ord("E"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
-         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "repair": [(ord("F"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
          "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "setup": "set_up", "full": "full_access", "take_back": "take_back",
+METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "repair": "repair", "setup": "set_up", "full": "full_access", "take_back": "take_back",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 
@@ -475,6 +475,80 @@ def test_setup_window(window):
     wx.CallLater(300, look_and_close)
     assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True)
     assert seen == [["org.new.reader, just installed", "com.new.voice, just installed"]]
+
+
+def test_several_new_readers_and_engines_ask_for_the_combination(window, tmp_path, monkeypatch):
+    """Two screen readers and two engines at once: the window asks which two belong together. After No another combination can be chosen."""
+    from eadh import newreader
+    monkeypatch.setattr(newreader, "WAIT", 0)
+    window.phone.packages["com.reecedunn.espeak"] = dict(system=False, tts=".TtsService")
+    window.phone.packages["com.github.olga_yakovleva.rhvoice.android"] = dict(system=False, tts=".RHVoiceService")
+    window.phone.packages["org.unknown.voice"] = dict(system=False, a11y=".MainService")
+    names = ["io.github.aaron_gh.sandfly", "org.unknown.voice", "com.reecedunn.espeak", "com.github.olga_yakovleva.rhvoice.android"]
+    files = [str(make_apk(tmp_path / f"{i}.apk", n, touch=True) if n == "org.unknown.voice" else make_apk(tmp_path / f"{i}.apk", n)) for i, n in enumerate(names)]
+    page, seen = window.pages[4], []
+    window.show_page(4)
+    page.add(files)
+    assert pump(lambda: len(page.jobs) == 4, 5)
+
+    def choose():
+        d = next((x for x in wx.GetTopLevelWindows() if "want to use together" in x.GetTitle()), None)
+        if not d:
+            wx.CallLater(200, choose)
+            return
+        reader, engine = [c for c in controls(d) if isinstance(c, wx.Choice)]
+        seen.append((check(controls(d), "combination"), sum("just installed" in s for s in reader.GetStrings()), sum("just installed" in s for s in engine.GetStrings())))
+        reader.SetSelection(next(i for i, s in enumerate(reader.GetStrings()) if "sandfly" in s.lower()))
+        engine.SetSelection(next(i for i, s in enumerate(engine.GetStrings()) if "rhvoice" in s.lower()))
+        d.EndModal(wx.ID_OK)
+    wx.CallLater(200, choose)
+    page.on_run()
+    assert pump(lambda: seen, 15) and seen == [([], 2, 2)]
+    assert any(s.startswith("2 new screen readers and 2 new speech engines are on the device.") for s in speech.spoken)
+    assert pump(lambda: window.phone.secure.get("tts_default_synth") == "com.github.olga_yakovleva.rhvoice.android", 10)
+    assert pump(lambda: any("Does the device speak" in t for t in window.asked), 10) and "sandfly" in window.phone.secure["enabled_accessibility_services"]
+    again = []
+    monkeypatch.setattr(window, "set_up", lambda new=None: again.append(new))
+    monkeypatch.setattr(window, "ask", lambda text: "another combination of" in text)
+    window.ask_heard("PHONE1", "", {"tts_default_synth": "com.google.android.tts"})
+    assert pump(lambda: again == [None], 10)
+
+
+def test_install_commands_ask_too(window, tmp_path, monkeypatch):
+    """Not only the Sideload apps page: after adb's own install commands the same question comes."""
+    asked = []
+    monkeypatch.setattr(window, "set_up", lambda new=None: asked.append(new))
+    file = str(make_apk(tmp_path / "v.apk", "com.reecedunn.espeak"))
+    window.offer_new([("adb", ["install", "-r", file])])
+    window.offer_new([("adb", ["push", file, "/sdcard/"])])
+    window.offer_new([("shell", ["pm list packages"])])
+    window.offer_new([("adb", ["install", str(tmp_path / "gone.apk")])])
+    assert asked == [{"com.reecedunn.espeak": [file]}]
+
+
+def test_fix_speech_and_sound(window, monkeypatch):
+    phone = window.phone
+    phone.secure.update(tts_default_synth="com.google.android.tts", tts_default_rate="400")
+    phone.system["master_balance"] = "-1.0"
+    seen, answers = [], [False, False, True]                     # keep the voices; it does not work yet; restart
+
+    def choose():
+        d = next(x for x in wx.GetTopLevelWindows() if x.GetTitle() == "Fix speech and sound problems")
+        boxes = [c for c in controls(d) if isinstance(c, wx.CheckBox)]
+        seen.extend(check(controls(d), "repair") + [b.GetValue() for b in boxes])
+        boxes[3].SetValue(True)
+        d.EndModal(wx.ID_OK)
+    monkeypatch.setattr(window, "ask", lambda text: window.asked.append(text) or answers.pop(0))
+    steps = []
+    monkeypatch.setattr(window, "run_steps", lambda title, s: steps.append(s))
+    wx.CallLater(300, choose)
+    window.repair()
+    finish(window)
+    assert seen == [True, True, True, False] and "voices" in window.asked[0]
+    assert speech.spoken[-1] == "Finished. Everything that you chose is done." and phone.caches == 0
+    assert float(phone.system["master_balance"]) == 0 and "tts_default_rate" not in phone.secure and not any("pm clear" in c for c in phone.log)
+    assert window.settings["undo_speech"]["PHONE1"]["tts_default_rate"] == "400"
+    assert pump(lambda: steps == [[("adb", ["reboot"])]], 6) and "PIN" in window.asked[2]
 
 
 SANDFLY, TALKBACK, GOOGLE = "io.github.aaron_gh.sandfly", "com.google.android.marvin.talkback", "com.google.android.tts"

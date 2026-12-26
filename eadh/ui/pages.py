@@ -245,6 +245,10 @@ class RescuePage(BasePage):
              "When the device speaks but you cannot understand it, because it is much too fast, too slow, too high, too low, too quiet or too loud, press F3, or the second button. "
              "Speech rate and pitch go back to Android's own 100 percent, the speech language follows the phone, and the volume goes to the middle. Then the program asks whether you can understand the device. "
              "If not, it can also reset the settings inside your screen reader. Undo the last rescue brings the former rate, pitch and volume back.\n"
+             "When speech stops, stutters, crackles or comes from one side only, press Ctrl+Shift+F, or the third button. You choose what to do: normal speech settings, normal sound settings, "
+             "clear the caches of all apps, or reset the speech engine. Clearing caches deletes no personal data. Resetting the speech engine deletes its settings and downloaded voices, so the program asks again before it does that. "
+             "At the end it asks whether speech and sound work, and offers a restart, because only a restart clears the memory of Android itself. "
+             "One thing a PC cannot do without root is wipe the system's cache partition. Only the recovery menu of the device can, and that menu does not speak. Many newer devices do not have this partition.\n"
              "The device must already trust this PC, because a silent phone cannot read you the question Allow USB debugging. "
              "So press Prepare for a rescue today, while speech works. Android otherwise forgets this PC after 7 days without a connection.\n"
              "If the device never trusted this PC: ask the assistant on the phone, by voice, to turn on TalkBack. Or connect a USB or Bluetooth keyboard to the phone, "
@@ -252,7 +256,7 @@ class RescuePage(BasePage):
              "Space to check the box and Enter to choose Allow. Your PC says when the phone is ready.")
 
     def build(self):
-        self.go = self.first = w.buttons(self, self.box, ("Bring speech &back now", self.main.rescue_speech), ("&Normal speech rate, pitch and volume", self.main.normal_speech))[0]
+        self.go = self.first = w.buttons(self, self.box, ("Bring speech &back now", self.main.rescue_speech), ("&Normal speech rate, pitch and volume", self.main.normal_speech), ("&Fix speech and sound problems...", self.main.repair))[0]
         w.reading_box(self, self.box, "How this works", 130, 1, self.ABOUT)
         self.list = w.listbox(self, self.box, "Speech engines on the device", ["Not read yet"], 110)
         w.buttons(self, self.box, ("Use the selected &engine", self.use), ("Try the ne&xt engine", self.next), ("Undo the last rescue", self.undo))
