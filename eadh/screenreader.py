@@ -34,7 +34,7 @@ class Power:
     why: str
     perms: tuple = ()        # permissions for pm grant
     ops: tuple = ()          # app-ops switches for appops set
-    kind: str = "switch"     # switch, service, shortcut, listener, dnd, battery, keep
+    kind: str = "switch"     # switch, service, shortcut, listener, dnd, battery, keep, data
     needs: str = ""          # the app must ask for this permission, or the switch does nothing
 
 
@@ -87,6 +87,11 @@ POWERS = [
     Power("exempt", "Exempt from power, sleep and freezing limits",
           "Extra protection on Android 14 and later. Some phones refuse it; that does no harm.",
           (), ("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS", "SYSTEM_EXEMPT_FROM_HIBERNATION", "SYSTEM_EXEMPT_FROM_SUSPENSION")),
+    Power("data", "Use the internet while Data Saver is on",
+          "Picture descriptions, translation and voice downloads also work in the background when Data Saver limits other apps.", kind="data"),
+    Power("bgstart", "Open its own windows at any time",
+          "Android 14 and later stop apps from opening a window when they are not on the screen. A screen reader is almost never on the screen. Some phones refuse this; that does no harm.",
+          (), ("SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION",)),
     Power("keep", "Keep permissions even if the app is not opened",
           "Android takes permissions away from apps that look unused. A screen reader is rarely opened, so this protects it.",
           (), ("AUTO_REVOKE_PERMISSIONS_IF_UNUSED",), kind="keep"),
@@ -223,6 +228,7 @@ class Reader:
         self.requested, self.granted, self.ops = set(), set(), {}
         self.services, self.listeners = [], []
         self.enabled, self.allowed_listeners, self.battery, self.dnd, self.shortcut = [], "", False, False, ""
+        self.uid, self.data = "", False
         self.found = False
 
     def refresh(self) -> bool:
@@ -240,6 +246,9 @@ class Reader:
         self.battery = bool(re.search(rf"(?:^|,){re.escape(self.package)}(?:,|\s|$)", sh("dumpsys deviceidle whitelist").out, re.M))
         self.dnd = self.package in sh("settings get secure enabled_notification_policy_access_packages").out
         self.shortcut = sh("settings get secure accessibility_shortcut_target_service").out.strip()
+        number = re.search(r"^\s+(?:userId|appId|uid)=(\d+)", dump, re.M)
+        self.uid = number.group(1) if number else ""
+        self.data = self.uid in re.findall(r"\b\d+\b", sh("cmd netpolicy list restrict-background-whitelist").out)
         return self.found
 
     def possible(self, power: Power) -> str:
@@ -248,6 +257,8 @@ class Reader:
             return "" if self.services else "this app has no accessibility service"
         if power.kind == "listener":
             return "" if self.listeners else "this app has no notification reader"
+        if power.kind == "data":
+            return "" if self.uid else "the device did not give the app's number"
         if power.kind == "dnd":
             return "" if A + "ACCESS_NOTIFICATION_POLICY" in self.requested else "the app does not ask for this"
         if power.perms and not any(p in self.requested for p in power.perms):
@@ -266,6 +277,8 @@ class Reader:
             return any(c in self.allowed_listeners or c.replace("/" + self.package, "/") in self.allowed_listeners for c in self.listeners)
         if power.kind == "battery":
             return self.battery
+        if power.kind == "data":
+            return self.data
         if power.kind == "dnd":
             return self.dnd
         if power.perms:
@@ -301,6 +314,8 @@ class Reader:
             return [f"cmd notification {'allow_dnd' if on else 'disallow_dnd'} {q}"]
         if power.kind == "battery":
             return [f"dumpsys deviceidle whitelist {'+' if on else '-'}{q}"]
+        if power.kind == "data":
+            return [f"cmd netpolicy {'add' if on else 'remove'} restrict-background-whitelist {self.uid}"]
         out = [f"pm {'grant' if on else 'revoke'} {q} {p}" for p in power.perms if p in self.requested]
         mode = ("ignore" if power.kind == "keep" else "allow") if on else "default"
         for op in power.ops:
@@ -345,16 +360,22 @@ class Reader:
             return True, text
         return False, "Android did not accept the change of accessibility services."
 
-    def turn_on_everything(self, report=None, stop=None, switch=True) -> list:
+    def turn_on_everything(self, report=None, stop=None, switch=True, only=None) -> list:
         """Every power this app can accept, then every other permission it asks for that a PC may grant.
-        switch=False leaves the choice of the running screen reader and of the volume key shortcut alone."""
+        switch=False leaves the choice of the running screen reader and of the volume key shortcut alone.
+        only: for an app that is no screen reader. It gets what it asks for itself, and of all the rest only these powers."""
         results, covered = [], set()
+        shizuku = "package:" in self.sh(f"pm path {SHIZUKU}").out
         order = sorted(POWERS, key=lambda p: p.kind == "service")       # the service itself goes last
         for power in order:
             if stop and stop.is_set():
                 return results
-            covered.update(power.perms)
+            covered.update((*power.perms, power.needs))
             if self.possible(power) or (not switch and power.kind in ("service", "shortcut")):
+                continue
+            if power.key == "shizuku" and not shizuku:                      # nothing is missing without it
+                continue
+            if only is not None and power.key not in only and not (power.perms or power.needs or power.kind == "dnd"):
                 continue
             results.append(self.change(power, True))
             if report:
@@ -364,10 +385,12 @@ class Reader:
         for name in sorted(self.requested - covered - self.granted):
             if stop and stop.is_set():
                 break
-            if name in known and "grant" not in known[name]["how"]:
-                continue
-            r = self.sh(f"pm grant {sh_quote(self.package)} {name}")
-            ok = not looks_failed(r.code, r.out)
+            commands = permissions.commands(known[name], self.package, True) if name in known else [f"pm grant {sh_quote(self.package)} {name}"]
+            if not commands:
+                continue                    # given by Android itself, or reserved for the system
+            answers = [self.sh(c) for c in commands]
+            r = next((a for a in answers if looks_failed(a.code, a.out)), answers[0])
+            ok = any(not looks_failed(a.code, a.out) for a in answers)
             if not ok and name not in known:
                 continue                    # a phone maker's or another app's own permission that is not a PC matter
             results.append((ok, f"{permissions.spoken(name).capitalize()}: " + ("granted." if ok else "not granted. " + (explain(r.out) or r.out.strip()[:160]))))

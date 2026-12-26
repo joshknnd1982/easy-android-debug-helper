@@ -4,12 +4,13 @@ By Josh Kennedy. Free and open source, MIT License.
 
 Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
 
-It does four things that are hard to do any other way:
+It does five things that are hard to do any other way:
 
-1. **It gives your phone's screen reader the access it needs.** One button turns on every permission and switch that Android accepts from a PC, for any Android screen reader. Much of that normally needs a rooted phone or the Shizuku app.
+1. **It gives your phone's screen reader and speech engine full access, without root and without Shizuku.** One button, or F7, turns on every permission and switch that Android accepts from a PC, for any Android screen reader and speech engine.
 2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
 3. **It brings speech back when a phone goes silent.** If you chose a speech engine that does not work, connect the phone and press F9.
-4. **It installs one app, many apps, or a whole folder of apps at once.**
+4. **It takes back what it changed.** The program remembers how your device was. Ctrl+Shift+Z puts it all back, so you can start over.
+5. **It installs one app, many apps, or a whole folder of apps at once.**
 
 It also puts more than 500 adb, shell and fastboot commands on pages, by subject, and lists every Android permission. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 
@@ -81,11 +82,48 @@ By hand, a screen reader that did not come from a store means many steps: allow 
 5. It also checks that the app really is a screen reader. A password manager or automation app has an accessibility service too, but it never replaces your screen reader.
 6. It asks whether the device speaks. If you say No, your old screen reader, its volume key shortcut and your old speech engine come back. Then the program offers to open the new engine's app, because some engines need a voice to be downloaded first.
 
-The new app stays installed and keeps the permissions it was given, also after No or a failed setup. That does not change how your device speaks. To take permissions away, choose the app on the Permissions page and press Revoke, or remove the app on the Apps page.
+The new app stays installed and keeps the permissions it was given, also after No or a failed setup. That does not change how your device speaks. To take them away, press Ctrl+Shift+Z, see [Take back all changes](#take-back-all-changes-and-start-over), or remove the app on the Apps page.
 
 For apps that are already on the device, press **F8** on any page.
 
 Some limits are Android's own. A PC cannot finish an app's first start questions, for example a gesture choice or a tutorial; the program opens the app so you can answer them, now with speech. And on Android 17, **Advanced Protection** blocks accessibility apps that their maker did not mark as an accessibility tool. The program tells you when that is the reason.
+
+## Full access without root or Shizuku
+
+Press **F7** on any page, or the first button on the Screen reader access page. The phone does not have to be rooted, and nothing extra has to be installed on it.
+
+1. Listen to what will happen. The screen reader and the speech engine that your device uses now are already chosen. You can choose others.
+2. Press Give full access now.
+3. Each of the two gets every permission it asks for that Android accepts from a PC, and the switches behind them: reading notifications, calls and messages, text that Android hides, floating windows, changing settings, working in the background without being put to sleep, using the internet while Data Saver is on, and more. The speech engine does not get access to the screen or to your one-time codes, because speaking does not need them.
+4. If you leave the check box on, all apps on the device may also use Android's hidden functions. Some screen readers and tools need them for advanced features.
+5. The screen reader is started again, because many apps look at their access only when they start. The program checks that it runs.
+
+The access stays after a restart of the device. An app that is removed and installed again needs it again.
+
+What this cannot do, honestly:
+
+- Android keeps a few rights for apps that the phone's maker signed, for example pressing buttons inside other apps without the accessibility service, or recording the sound of all apps. adb cannot give them, and Shizuku cannot either. Only root could.
+- If the maker of an app wrote a feature only for Shizuku, that feature still needs Shizuku. The Screen reader access page can start it from the PC.
+- An app can only use what it was made for. The program gives the access; it does not add new features to a screen reader.
+
+## Take back all changes and start over
+
+Before the program changes something on your device, it writes down on your PC how it was. Press **Ctrl+Shift+Z** on any page to put everything back.
+
+1. You hear a list of what will be put back.
+2. If another screen reader or speech engine was on before, you choose what should speak afterwards: the speech from before, or what speaks now.
+3. If the program installed apps, a check box asks whether they should be removed too. It is off.
+4. Press Take back now. The screen reader that shall speak is started and checked first. If it does not start, the present one stays on and nothing else is touched.
+5. Then permissions, app switches, exceptions from battery saving and Data Saver, access to notifications and Do Not Disturb, settings, volumes and the screen size go back to how they were. Apps that were turned off are turned on again.
+6. At the end the program asks whether the device still speaks. No starts the speech rescue.
+
+The **Take back changes** page shows the list at any time, also over Wi-Fi, and can take back a single change.
+
+What cannot be taken back: files and app data that were changed or deleted, restarts, updates of apps that were already there, switches such as Wi-Fi on or off, and what you or an app changed on the device itself.
+
+**Changes made with version 1.0.1 or older were not written down.** For those, use **Reset one app** on the same page. It takes away every right that a PC can take away from that app. The app stays installed, keeps its data, and asks again for what it needs.
+
+The record is on the PC that made the change. If you use two PCs, take back on each of them. A phone that was erased starts with an empty record.
 
 ## Screen reader access
 
@@ -126,6 +164,8 @@ What it can turn on:
 - **Never sleep to save battery**. Stops Android from pausing the screen reader. This is a common cause of a screen reader that goes silent.
 - **Always allowed to run in the background**. Stops background limits for the app. Android's name: RUN_ANY_IN_BACKGROUND switch, RUN_IN_BACKGROUND switch, START_FOREGROUND switch.
 - **Exempt from power, sleep and freezing limits**. Extra protection on Android 14 and later. Some phones refuse it; that does no harm. Android's name: SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS switch, SYSTEM_EXEMPT_FROM_HIBERNATION switch, SYSTEM_EXEMPT_FROM_SUSPENSION switch.
+- **Use the internet while Data Saver is on**. Picture descriptions, translation and voice downloads also work in the background when Data Saver limits other apps.
+- **Open its own windows at any time**. Android 14 and later stop apps from opening a window when they are not on the screen. A screen reader is almost never on the screen. Some phones refuse this; that does no harm. Android's name: SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION switch.
 - **Keep permissions even if the app is not opened**. Android takes permissions away from apps that look unused. A screen reader is rarely opened, so this protects it. Android's name: AUTO_REVOKE_PERMISSIONS_IF_UNUSED switch.
 - **Use long presses of the volume keys**. The screen reader can receive a long press of a volume key, also when the screen is off. Android's name: SET_VOLUME_KEY_LONG_PRESS_LISTENER.
 - **Use headset and media buttons**. The screen reader can receive headset and media buttons before music apps do. Android's name: SET_MEDIA_KEY_LISTENER.
@@ -211,7 +251,7 @@ Choose an app to see which permissions it asks for and which it has. Grant or re
 
 ## All pages
 
-Besides Device and setup, Speech rescue, Screen reader access, Permissions and Sideload apps, there is one page for each subject:
+Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps and Take back changes, there is one page for each subject:
 
 <!-- pages: start -->
 - **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page.
@@ -257,9 +297,12 @@ The Help window (F1) has the same list.
 - **Ctrl+G**: Choose a page from a list.
 - **Ctrl+F**: Find any command by words.
 - **Ctrl+R** or **Enter in the command list or in a field**: Run the selected command.
+- **Ctrl+E**: Explain the selected permission or command in plain words.
 - **Escape**: Stop the command that is running.
 - **F9** or **Ctrl+Shift+S**: Speech rescue: bring speech back on the phone at once.
 - **F8** or **Ctrl+Shift+N**: Set up a new screen reader or speech engine on the device.
+- **F7** or **Ctrl+Shift+A**: Full access for the screen reader and speech engine, without root or Shizuku.
+- **Ctrl+Shift+Z**: Take back all changes that this program made on the device.
 - **F6** or **Ctrl+O**: Go to the command output, and back again.
 - **F2** or **Ctrl+I**: Say which device is connected and what is running.
 - **Ctrl+D**: Go to the device list.
@@ -281,11 +324,11 @@ The program has no voice of its own. It speaks through NVDA, JAWS, or the Window
 
 ## Privacy
 
-The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. It stays on your PC unless you send it yourself.
+The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. It stays on your PC unless you send it yourself.
 
 ## Safety
 
-adb is powerful. Give permissions only to apps you trust: a screen reader with everything turned on can read messages, contacts and calls. Turn off USB debugging on the device if you do not need it. The Fastboot page is for people who know what a bootloader is; most of its commands can erase or break a device.
+adb is powerful. Give permissions only to apps you trust: a screen reader with everything turned on can read messages, contacts and calls. Ctrl+Shift+Z takes that access away again. Turn off USB debugging on the device if you do not need it. The Fastboot page is for people who know what a bootloader is; most of its commands can erase or break a device.
 
 ## Help to make it better
 

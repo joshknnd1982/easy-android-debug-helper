@@ -8,7 +8,7 @@ import webbrowser
 
 import wx
 
-from .. import device, log, permissions, rescue, setup_help, sideload, speech, tools_install
+from .. import changes, device, log, permissions, rescue, setup_help, sideload, speech, tools_install
 from ..adb import Adb, explain, find_platform_tools, looks_failed, sh_quote
 from ..screenreader import (KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
                             is_reader, reader_name, start_shizuku)
@@ -354,13 +354,16 @@ class RescuePage(BasePage):
 class ReaderPage(BasePage):
     title = "Screen reader access"
     intro = "Give any Android screen reader the access it needs, much of it normally only possible with root or Shizuku."
-    ABOUT = ("Choose your screen reader and press Turn on everything. The program gives it every permission and switch that it asks for and that Android accepts from a PC. "
+    ABOUT = ("Full access without root or Shizuku is the quick way: it gives your screen reader and your speech engine everything in one go. F7 does it from any page. "
+             "Take back all changes, or Ctrl+Shift+Z, undoes it.\n"
+             "For one app: choose it and press Turn on everything. The program gives it every permission and switch that it asks for and that Android accepts from a PC. "
              "This works with every screen reader, on phones, tablets, TVs, TV boxes and watches: the program finds them by asking the device for accessibility services.\n"
              "Rights that are given here stay after a restart. Shizuku is different: it must be started again after each restart.\n" + SYSTEM_ONLY)
 
     def build(self):
         self.reader, self.packages = None, []
-        self.app = self.first = w.choice(self, self.box, "Screen reader or accessibility app", ["No device is ready"])
+        self.first = w.buttons(self, self.box, ("F&ull access without root or Shizuku...", self.main.full_access), ("Take &back all changes...", self.main.take_back))[0]
+        self.app = w.choice(self, self.box, "Screen reader or accessibility app", ["No device is ready"])
         self.app.Bind(wx.EVT_CHOICE, lambda e: self.load())
         w.buttons(self, self.box, ("Turn on &everything", self.everything), ("Turn on everything for all screen readers", self.all_readers), ("Choose another &app...", self.other), ("&Set up a new screen reader or speech engine...", self.main.set_up))
         self.list = w.listbox(self, self.box, "What this app may do", ["Not read yet"], 190, 2)
@@ -832,12 +835,15 @@ class SideloadPage(BasePage):
                 j.status, j.message = "waiting", ""
 
         def work(job):
+            before = job.recorder.apps()        # an app that was there already is not ours to remove
             for n, one in enumerate(jobs, 1):
                 if job.stop.is_set():
                     break
                 wx.CallAfter(main.say, f"{n} of {len(jobs)}, {one.title}")
                 ok = sideload.install(main.adb, job.serial, one, flags, job.stop)
                 job.report(f"{n} of {len(jobs)}: {one.title}: {one.message}")
+                if ok and one.package and before and one.package not in before:
+                    job.recorder.installed(one.package)
                 wx.CallAfter(self.fill)
                 if not ok and not job.stop.is_set():
                     wx.CallAfter(main.say, f"{one.title} {one.message}")
@@ -857,6 +863,99 @@ class SideloadPage(BasePage):
             if new and self.after.GetValue():
                 main.set_up(new)
         main.start_job(f"Installing {len(jobs)} app{'s' if len(jobs) != 1 else ''}", work, done)
+
+
+# ----- Take back changes -------------------------------------------------------------------------------------------
+
+class ChangesPage(BasePage):
+    title = "Take back changes"
+    intro = "See what this program changed on the device, and take back one change or all of them to start over."
+    ABOUT = ("Before this program changes something, it writes down on this PC how it was. This page compares that with the device as it is now.\n"
+             "Take back all changes puts back permissions, app switches, battery and Data Saver exceptions, access to notifications and Do Not Disturb, settings, volumes, screen size, "
+             "apps that were turned off, the speech engine and the screen reader. If you want, it also removes the apps that this program installed.\n"
+             "Speech comes first: the screen reader that shall speak afterwards is started and checked before anything else is taken away. If it does not start, the present one stays on. "
+             "At the end the program asks whether the device speaks. If not, speech rescue starts.\n"
+             "What cannot be taken back: files and app data that were changed or deleted, restarts, updates of apps that were already there, switches such as Wi-Fi on or off, and what you or an app changed on the device itself.\n"
+             "Changes made with version 1.0.1 or older, with another PC or with another program are not in the list. For those use Reset one app: it takes away every right that a PC can take away from that app. "
+             "The app then asks for what it needs, as if it were new. Its data stays.\n"
+             "The record belongs to this PC. If you use two PCs, take back on each of them.")
+
+    def build(self):
+        self.lines, self.found = [], {}
+        self.list = self.first = w.listbox(self, self.box, "Changes on this device", ["Not read yet"], 230, 3)
+        w.buttons(self, self.box, ("Take &back all changes...", self.main.take_back), ("Take back the selected &change", self.one), ("&Reset one app...", self.reset))
+        w.reading_box(self, self.box, "How this works", 130, 1, self.ABOUT)
+
+    def shown(self):
+        self.device_changed()
+
+    def device_changed(self):
+        """Reading takes a moment, so it is done only while the page is in front."""
+        d = self.main.device
+        if self.main.current is not self:
+            return
+        if not (d and d.ready):
+            self.fill(None)
+            return
+        serial = d.serial
+        sh = lambda c: self.main.adb.shell(c, serial)
+
+        def read():
+            items = dict(self.main.book_of_changes.items(*changes.identify(sh, serial)))
+            found = changes.pending(sh, items)
+            return found, changes.rows(found, items)
+        self.main.background(read, self.fill)
+
+    refresh = device_changed
+
+    def fill(self, value):
+        self.found, self.lines = value or ({}, [])
+        d = self.main.device
+        nothing = "No changes by this program" if value else "The device did not answer" if d and d.ready else "No device is ready"
+        w.set_items(self.list, [g.text for g in self.lines] or [nothing], self.list.GetSelection())
+
+    def on_enter(self, control):
+        if control is self.list:
+            self.one()
+        return control is self.list
+
+    def on_run(self):
+        self.main.take_back()
+
+    def one(self):
+        i = self.list.GetSelection()
+        if not self.main.ready():
+            return
+        if not 0 <= i < len(self.lines):
+            self.main.say("There is no change to take back")
+            return
+        line = self.lines[i]
+        app = line.keys[0][0] == "installed"
+        question = f"{changes.app_name(line.app)} will be removed from the device, with its data." if app else f"This will be put back as it was before:\n\n{line.text}"
+        if self.main.ask(question + "\n\nContinue?"):
+            self.main.start_take_back(self.main.serial, set(line.keys), False, app)
+
+    def reset(self):
+        def use(package):
+            if not self.main.ask(f"{changes.app_name(package)} will lose every permission and switch that a PC can take away, also those that you gave it on the device yourself. "
+                                 "It stays installed and keeps its data, and it asks again for what it needs. This cannot be undone with Take back all changes. Continue?"):
+                return
+            main, serial = self.main, self.main.serial
+
+            def work(job):
+                items = main.book_of_changes.items(*changes.identify(job.raw, serial))
+                job.result = changes.reset_app(job.raw, main.book_of_changes, items, package, job.report, job.stop)
+                return job.result.ok, job.result.summary
+
+            def done(_ok):
+                for page in main.pages:
+                    if page.built:
+                        page.device_changed()
+                if job.result and job.result.speaks:
+                    wx.CallLater(2500, main.ask_still_speaks)
+            if main.start_job(f"Reset {changes.app_name(package)}", work, done):
+                job = main.job
+        self.main.pick_app(use)
 
 
 # ----- Any command -------------------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 
 1. **adb is started as a program, not reimplemented.** Google's own adb is the reference, and its updates bring new features. The device list comes from the adb server directly, because that needs no new process every few seconds.
 2. **Platform tools are downloaded, not included.** Google's terms do not allow passing them on. The download is compared with Google's checksum.
-3. **One page for each subject, all in one notebook control.** Ctrl+Tab is the key the owner asked for. Find and Go to page make 30 pages quick.
+3. **One page for each subject, all in one notebook control.** Ctrl+Tab is the key the owner asked for. Find and Go to page make many pages quick.
 4. **Standard Windows controls only.** Screen readers know them. Check list boxes are left out, because their state is not always reported.
 5. **The program speaks through the screen reader that is running.** NVDA by its controller client, JAWS by its own interface, Narrator by a Windows notification. A second voice would talk over the first.
 6. **Universal by asking the device.** The program finds screen readers by their accessibility service and speech engines by their speech service. A list of names is only used to show a nicer name. New screen readers work without an update.
@@ -17,3 +17,10 @@
 15. **The installer needs no administrator rights** and removes the whole program folder and the downloaded Android tools when it is uninstalled. Settings stay unless you choose to delete them.
 16. **Risky commands ask first, with No as the default.** This is also true for commands typed on the Any command page.
 17. **Instructions follow the chosen screen reader.** Gestures come from the maker's own guide. Where that was not possible, the steps use what all of them share, and say so.
+18. **Full access means what adb may give, not more.** Shizuku without root has the same rights as adb, so a PC can give an app the permissions and switches that Shizuku would. It cannot stand in for Shizuku itself: a feature that was written for Shizuku still needs it. The program says so.
+19. **With full access a speech engine gets all it asks for, but no screen capture and no one-time codes.** It does not need them to speak, so there is no reason for the risk.
+20. **Hidden functions are a check box, on by default in the full access window.** It is one setting for all apps on the device, so the person must hear about it. It is taken back like everything else.
+21. **The record of changes lies on the PC, by the device's serial number.** So it is the same over USB and Wi-Fi. A short mark made from Android's own number tells when a phone was erased. That number itself is not stored.
+22. **Taking back puts speech first.** Android ends an app that loses a permission. So the screen reader that shall speak is on and checked before anything is taken away, and it is started again at the end. If it does not start, nothing else is touched.
+23. **Some things stay when they carry the speech.** The switches that let a sideloaded screen reader be on, and a speech volume that was 0 before. The program says which ones.
+24. **Installed apps are only removed when the person checks the box.** Removing an app deletes its data.

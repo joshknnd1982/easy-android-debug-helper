@@ -40,7 +40,7 @@ def main(seconds=20, folder=""):
 
     def step():
         if folder and counts["pages"] == 0:
-            for i in (0, 1, 2, 3, 4, 5, 6, 29):
+            for i in (0, 1, 2, 3, 4, 5, 6, len(window.pages) - 1):
                 window.show_page(i)
                 window.current.Update()
                 app.ProcessPendingEvents()
