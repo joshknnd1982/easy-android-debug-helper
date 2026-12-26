@@ -5,7 +5,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, device, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, explain, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
@@ -24,11 +24,18 @@ class Job:
     def __init__(self, main, title, serial):
         self.main, self.title, self.serial = main, title, serial
         self.stop, self.result, self.started = threading.Event(), None, time.monotonic()
+        self.recorder = changes.Recorder(self.raw, main.book_of_changes, serial)
 
     def report(self, text):
         self.main.write(text if text.endswith("\n") else text + "\n")
 
     def sh(self, command):
+        """Run a device command. What it changes is remembered first, so that it can be taken back."""
+        self.recorder.before(command)
+        return self.raw(command)
+
+    def raw(self, command):
+        """Without remembering: for questions, and for taking back."""
         return self.main.adb.shell(command, self.serial)
 
 
@@ -42,7 +49,7 @@ class MainWindow(wx.Dialog):
         self.devices, self.infos, self.serial, self.usb = [], {}, "", {"names": [], "debugging": False}
         self.last_package, self.job, self.rescue_now, self.closing = "", None, rescue_now, False
         self.chunks, self.kept, self.pending, self.lock, self.latest, self.back = [], 0, [], threading.Lock(), 0, None
-        self.apps_cache = {}
+        self.apps_cache, self.book_of_changes = {}, changes.Book()
         self.build()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.Bind(wx.EVT_CLOSE, self.on_close)
@@ -55,14 +62,14 @@ class MainWindow(wx.Dialog):
     # ----- building ------------------------------------------------------------------------------------------------
 
     def build(self):
-        from .pages import AnyPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
+        from .pages import AnyPage, ChangesPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
         outer = wx.BoxSizer(wx.VERTICAL)
         self.device_choice = w.choice(self, outer, "Device", ["No device"])
         self.device_choice.Bind(wx.EVT_CHOICE, lambda e: self.choose_device(self.device_choice.GetSelection()))
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
-        self.pages = [DevicePage(self.book, self), RescuePage(self.book, self), ReaderPage(self.book, self), PermissionPage(self.book, self), SideloadPage(self.book, self)]
+        self.pages = [DevicePage(self.book, self), RescuePage(self.book, self), ReaderPage(self.book, self), PermissionPage(self.book, self), SideloadPage(self.book, self), ChangesPage(self.book, self)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
         self.any_page = self.pages[-1]
@@ -312,6 +319,8 @@ class MainWindow(wx.Dialog):
             last = i == len(steps) - 1
             if failed and not (last and tool == "shell" and args[0].startswith("rm ")):
                 continue
+            if tool == "shell":
+                job.recorder.before(args[0])
             argv = self.adb.argv(["shell", args[0]], job.serial) if tool == "shell" else self.adb.argv(args, job.serial, tool)
             result = self.adb.stream(argv, self.write, job.stop)
             outs.append(result.out)
@@ -543,13 +552,13 @@ class MainWindow(wx.Dialog):
             r, e = reader.GetSelection(), engine.GetSelection()
             return (readers[r - 1] if r else "", engines[e - 1] if e else "", app.GetValue())
 
-    def start_setup(self, serial, reader, engine, open_app):
+    def start_setup(self, serial, reader, engine, open_app, full=False, hidden=False):
         if not reader and not engine:
             self.say("Nothing was changed")
             return
 
         def work(job):
-            job.result = newreader.set_up(job.sh, reader, engine, open_app, job.report, job.stop)
+            job.result = newreader.set_up(job.sh, reader, engine, open_app, job.report, job.stop, full, hidden)
             return job.result.ok, job.result.summary
 
         def done(ok):
@@ -565,14 +574,140 @@ class MainWindow(wx.Dialog):
             self.settings.save()
             if ok or engine:
                 wx.CallLater(2500, self.ask_heard, serial, engine, result.undo)
-        if self.start_job("Setting up", work, done):
+        if self.start_job("Giving full access" if full else "Setting up", work, done):
             job = self.job
+
+    # ----- full access, and taking everything back -----------------------------------------------------------------
+
+    def full_access(self):
+        """One button: everything Android accepts from a PC, for the screen reader and the speech engine."""
+        if self.job:
+            self.say(f"{self.job.title} is still running. Press Escape to stop it.")
+            return
+        if not self.ready():
+            return
+        serial = self.serial
+
+        def show(found):
+            if self.job:
+                return
+            if not found or not (found["readers"] or found["engines"]):
+                self.tell("No screen reader and no speech engine was found on the device. Install one on the Sideload apps page first.")
+                return
+            answer = self.ask_full(found)
+            if answer:
+                reader, engine, hidden = answer
+                self.start_setup(serial, reader, engine, False, True, hidden)
+        self.say("Looking for screen readers and speech engines")
+        self.background(lambda: newreader.look(lambda c: self.adb.shell(c, serial)), show)
+
+    def ask_full(self, found):
+        """Returns (reader, engine, hidden functions) or None."""
+        leave = "Leave it as it is"
+        readers = sorted(found["readers"], key=lambda p: (p != found["reader"], p not in found["known"]))
+        engines = sorted(found["engines"], key=lambda p: (p != found["engine"], p != rescue.GOOGLE))
+
+        def rows(packages, name, on):
+            return [leave] + [name(p) + (f", {p}" if name(p) != p else "") + (", in use" if p == on else "") for p in packages]
+        with w.Dialog(self, "Full access without root or Shizuku", (640, 420)) as d:
+            text = w.reading_box(d, d.box, "What happens", 150, 1, "The screen reader and the speech engine that you choose get every permission and switch that they ask for and that Android accepts from a PC. "
+                          "The phone does not have to be rooted, and the Shizuku app is not needed. The access stays after a restart.\n"
+                          "With it an app can read your screen, messages, notifications, contacts and calls. Choose only apps that you trust.\n"
+                          "You can take all of it back on this PC with Ctrl+Shift+Z.\n"
+                          "Two limits: Android keeps a few rights for its own apps, also when Shizuku runs. And a feature that an app's maker wrote only for Shizuku still needs Shizuku.")
+            reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["reader"]), 1 if found["reader"] in readers else 0)
+            engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, found["engine"]), 1 if found["engine"] in engines else 0)
+            hidden = w.check(d, d.box, "Also allow Android's hidden functions. This is for all apps on the device", True)
+            d.finish(first=text)
+            d.FindWindow(wx.ID_OK).SetLabel("Give full access now")
+            if d.ShowModal() != wx.ID_OK:
+                return None
+            r, e = reader.GetSelection(), engine.GetSelection()
+            return readers[r - 1] if r else "", engines[e - 1] if e else "", hidden.GetValue()
+
+    def take_back(self):
+        """Show what was changed and put it back after a question."""
+        if self.job:
+            self.say(f"{self.job.title} is still running. Press Escape to stop it.")
+            return
+        if not self.ready():
+            return
+        serial = self.serial
+        sh = lambda c: self.adb.shell(c, serial)        # noqa: E731
+
+        def read():
+            items = dict(self.book_of_changes.items(*changes.identify(sh, serial)))
+            found = changes.pending(sh, items)
+            old = {k: items[k] for k in found if changes.is_speech(k)}
+            return items, found, changes.speech_now(sh), changes.speech_before(sh, old) if old else None
+
+        def show(value):
+            if self.job:
+                return
+            if value is None:
+                self.tell("The device did not answer. Look whether it is still connected, then try again.")
+                return
+            items, found, now, before = value
+            if not found:
+                self.tell("There is nothing to take back: this program has no record of a change on this device that is still there. "
+                          "Changes made with version 1.0.1 or older were not recorded. For those, use Reset one app on the Take back changes page.")
+                return
+            answer = self.ask_take_back(changes.rows(found, items), now, before)
+            if answer:
+                self.start_take_back(serial, None, *answer)
+        self.say("Reading what was changed")
+        self.background(read, show)
+
+    def ask_take_back(self, lines, now, before):
+        """Returns (keep the present speech, remove apps) or None."""
+        apps = [g for g in lines if g.keys[0][0] == "installed"]
+        with w.Dialog(self, "Take back all changes", (640, 460)) as d:
+            others = [g.text for g in lines if g not in apps]
+            words = f"{len(others)} change{'s' if len(others) != 1 else ''} will be put back as before:\n" + "\n".join(others) if others else ""
+            if apps:
+                words += ("\n" if words else "") + "Apps that this program installed. They stay, unless you check the box below:\n" + "\n".join(changes.app_name(g.app) for g in apps)
+            text = w.reading_box(d, d.box, "What will be put back", 220, 1, words)
+            speech_choice = None
+            if before is not None and (before.services, before.engine) != (now.services, now.engine):
+                speech_choice = w.choice(d, d.box, "What should speak afterwards", [f"As it was before: {before.describe()}", f"Keep what speaks now: {now.describe()}"], 0 if before.readers else 1)
+            remove = w.check(d, d.box, "Also remove the apps that this program installed, with their data", False) if apps else None
+            d.finish(first=text)
+            d.FindWindow(wx.ID_OK).SetLabel("Take back now")
+            if d.ShowModal() != wx.ID_OK:
+                return None
+            return bool(speech_choice and speech_choice.GetSelection() == 1), bool(remove and remove.GetValue())
+
+    def start_take_back(self, serial, keys_, keep_speech, remove_apps):
+        """keys_: only these changes; None means all of them."""
+        def work(job):
+            items = self.book_of_changes.items(*changes.identify(job.raw, serial))
+            job.result = changes.take_back(job.raw, self.book_of_changes, items, keys_, keep_speech, remove_apps, job.report, job.stop)
+            return job.result.ok, job.result.summary
+
+        def done(ok):
+            self.apps_cache.clear()
+            for page in self.pages:
+                if page.built:
+                    page.device_changed()
+            if ok and keys_ is None and not keep_speech:
+                self.settings["undo_speech"].pop(serial, None)          # that was taken back too
+                self.settings["good_speech"].pop(serial, None)
+                self.settings.save()
+            if job.result and job.result.speaks:
+                wx.CallLater(2500, self.ask_still_speaks)
+        if self.start_job("Taking back changes", work, done):
+            job = self.job
+
+    def ask_still_speaks(self):
+        """Only a person can hear it. No brings speech back at once."""
+        if not self.closing and not self.job and not self.ask("Does the device still speak?\n\nYes: everything is well. No: speech rescue starts now and brings speech back."):
+            self.rescue_speech()
 
     def ask_heard(self, serial, engine, undo):
         """Only a person can tell whether the device speaks. No puts back the screen reader, its volume key shortcut and the engine."""
         if self.closing:
             return
-        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, use the Permissions page or remove the app."):
+        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, press Ctrl+Shift+Z or remove the app."):
             self.settings["undo_speech"].pop(serial, None)
             self.settings.save()
             return
@@ -627,7 +762,7 @@ class MainWindow(wx.Dialog):
         action, focus = None, self.FindFocus()
         if not alt and not ctrl and not shift:
             action = {wx.WXK_ESCAPE: self.stop, wx.WXK_F1: self.help, wx.WXK_F2: self.say_status, wx.WXK_F5: self.refresh_all,
-                      wx.WXK_F6: self.toggle_output, wx.WXK_F8: self.set_up, wx.WXK_F9: self.rescue_speech}.get(code)
+                      wx.WXK_F6: self.toggle_output, wx.WXK_F7: self.full_access, wx.WXK_F8: self.set_up, wx.WXK_F9: self.rescue_speech}.get(code)
             if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and focus and not isinstance(focus, wx.Button) and self.current.on_enter(focus):
                 return
             if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and isinstance(focus, wx.TextCtrl) and focus.IsMultiLine() and focus.IsEditable():
@@ -639,7 +774,7 @@ class MainWindow(wx.Dialog):
                 self.show_page(self.book.GetSelection() + (-1 if back else 1))
                 return
             if shift:
-                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all}.get(code)
+                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back}.get(code)
             elif ord("0") <= code <= ord("9"):
                 self.show_page((code - ord("1")) % 10)
                 return

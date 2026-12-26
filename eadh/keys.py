@@ -20,6 +20,8 @@ KEYS = [
     Key("stop", ("Escape",), "Stop the command that is running"),
     Key("rescue", ("F9", "Ctrl+Shift+S"), "Speech rescue: bring speech back on the phone at once"),
     Key("setup", ("F8", "Ctrl+Shift+N"), "Set up a new screen reader or speech engine on the device"),
+    Key("full", ("F7", "Ctrl+Shift+A"), "Full access for the screen reader and speech engine, without root or Shizuku"),
+    Key("take_back", ("Ctrl+Shift+Z",), "Take back all changes that this program made on the device"),
     Key("output", ("F6", "Ctrl+O"), "Go to the command output, and back again"),
     Key("status", ("F2", "Ctrl+I"), "Say which device is connected and what is running"),
     Key("devices", ("Ctrl+D",), "Go to the device list"),

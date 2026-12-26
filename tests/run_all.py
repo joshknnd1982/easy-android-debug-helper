@@ -6,11 +6,13 @@ import tempfile
 
 TESTS = pathlib.Path(__file__).resolve().parent
 WINDOW = str(TESTS / "gui" / "test_window.py")
+CHANGES = "full_access or taking_back or changes_page or reset_one or installed_apps"
 PARTS = {
     "engine": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--ignore", str(TESTS / "gui"), str(TESTS)],
     "names": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "has_a_name"],
     "tab key": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "real_tab"],
-    "windows": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "not has_a_name and not real_tab"],
+    "changes": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", CHANGES],
+    "windows": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", f"not has_a_name and not real_tab and not ({CHANGES})"],
 }
 
 if __name__ == "__main__":

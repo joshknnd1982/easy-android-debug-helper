@@ -2,6 +2,15 @@
 
 What is new in each version, newest first.
 
+## 1.1.0, 2026-12-26
+
+- **New: full access with one button, without root and without Shizuku.** F7, Ctrl+Shift+A, or the first button on the Screen reader access page. Your screen reader and your speech engine get every permission and switch that they ask for and that Android accepts from a PC. The ones in use are already chosen. How to test: connect the phone, press F7, and press Give full access now. You hear how many kinds of access each of them has. Then open the Screen reader access page: the items say on.
+- **New: take back all changes and start over.** The program now writes down how your device was before it changes something. Ctrl+Shift+Z puts everything back: permissions, app switches, settings, volumes, the speech engine and the screen reader. Speech comes first, and you choose whether the speech from before or the present one stays. How to test: press F7 and give full access. Then press Ctrl+Shift+Z, listen to the list, and press Take back now. The device still speaks, and the Take back changes page says No changes by this program.
+- **New page: Take back changes.** It lists every change that is still there. You can take back one of them, or all. How to test: press Ctrl+6. Choose a change and press Enter. The program asks, and after Yes the change is gone from the list.
+- **New: reset one app.** For access that version 1.0.1 or older gave, because it was not written down. How to test: on the Take back changes page press Reset one app and choose your screen reader. You hear how many rights were taken away. It still speaks.
+- **New: two more kinds of access.** Use the internet while Data Saver is on, and open its own windows at any time, on Android 14 and later. How to test: on the Screen reader access page both are in the list, with on or off.
+- **Better: Turn on everything gives more.** Rights that Android keeps as a switch, not as a permission, are now turned on for every such right the app asks for. Shizuku is no longer mentioned when it is not installed. How to test: press Turn on everything on the Screen reader access page and read the command output with F6.
+
 ## 1.0.1, 2026-12-26
 
 - **Fixed: the volume keys start your old screen reader again.** When you set up a new screen reader and the setup failed, was stopped, or you answered that the device does not speak, holding both volume keys still started the new one. Now the shortcut goes back together with the screen reader. How to test: press F8, set up another screen reader, and answer No to the question whether the device speaks. Then hold both volume keys on the device: your old screen reader goes off or on.

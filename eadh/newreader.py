@@ -14,6 +14,8 @@ from .adb import explain, looks_failed, sh_quote
 from .screenreader import POWERS, Reader, reader_name
 
 STAY_AWAKE = ("battery", "background", "exempt", "keep")
+ENGINE_POWERS = (*STAY_AWAKE, "data", "bgstart", "audiofocus", "audiocontrol", "op:AUDIO_ACCESSIBILITY_VOLUME")      # with full access; an engine has no use for the screen
+HIDDEN_POLICY = "hidden_api_policy"      # 1: Android only notes in its log that an app uses a hidden function
 WAIT = 1.0                      # seconds between two looks; the tests make it shorter
 
 
@@ -31,12 +33,14 @@ def engine_name(package: str) -> str:
 
 def look(sh) -> dict:
     """What the device has: {'readers': accessibility packages, 'known': those that are screen readers by their name,
-    'engines': speech engines, 'on': running ones, 'engine': default}"""
+    'engines': speech engines, 'on': running ones, 'reader': the running screen reader, 'engine': default}"""
     services = screenreader.accessibility_services(sh)
     packages = sorted({s.split("/")[0] for s in services},
                       key=lambda p: (not any(screenreader.is_reader(s) for s in services if s.startswith(p + "/")), reader_name(p).lower()))
-    return {"readers": packages, "known": {s.split("/")[0] for s in services if screenreader.is_reader(s)}, "engines": [e.package for e in rescue.engines(sh) if e.state == "ready"],
-            "on": [s.split("/")[0] for s in screenreader.enabled_services(sh)], "engine": rescue.current_engine(sh)}
+    on = screenreader.enabled_services(sh)
+    reader = next((s for s in on if screenreader.is_reader(s)), next((s for s in on if not screenreader.is_helper(s)), ""))
+    return {"readers": packages, "reader": reader.split("/")[0], "known": {s.split("/")[0] for s in services if screenreader.is_reader(s)}, "engines": [e.package for e in rescue.engines(sh) if e.state == "ready"],
+            "on": [s.split("/")[0] for s in on], "engine": rescue.current_engine(sh)}
 
 
 def is_running(sh, component: str) -> bool:
@@ -81,8 +85,10 @@ def back(sh, before: list, undo: dict) -> None:
     rescue.put_shortcut_back(sh, undo)
 
 
-def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None) -> Outcome:
-    """reader and engine are package names; an empty name leaves that part as it is."""
+def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None, full: bool = False, hidden: bool = False) -> Outcome:
+    """reader and engine are package names; an empty name leaves that part as it is.
+    full: also give a speech engine everything it asks for, and let a screen reader that is on already start again with its
+    new access. hidden: let all apps use Android's hidden functions. Nothing here needs root or Shizuku."""
     result = Outcome()
     tell = report or (lambda text: None)
     result.undo = rescue.read_settings(sh, rescue.SETTINGS + rescue.SHORTCUT)
@@ -90,6 +96,9 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     ran_before = {who for who, _talks in talkers(sh)}
     before = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
     words = []
+    if hidden:
+        r = sh(f"settings put global {HIDDEN_POLICY} 1")
+        tell("Android's hidden functions are " + ("allowed for all apps." if not looks_failed(r.code, r.out) else "not allowed. " + explain(r.out)))
 
     if engine:
         name = engine_name(engine)
@@ -97,17 +106,22 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         if not app.refresh():
             result.summary = f"{name} is not installed on the device."
             return result
-        for power in POWERS:                    # a speech engine gets what it asks for and may not be put to sleep, nothing more
+        if full and engine != reader:
+            tell(name)
+            given = app.turn_on_everything(tell, stop, False, ENGINE_POWERS)
+            words.append(f"{name} has {sum(ok for ok, _t in given)} kinds of access.")
+        for power in POWERS if not full else ():        # a speech engine gets what it asks for and may not be put to sleep, nothing more
             if power.key in STAY_AWAKE or (power.perms and not app.possible(power)):
                 app.change(power, True)
-        r = rescue.put_setting(sh, "tts_default_synth", engine)
-        if looks_failed(r.code, r.out) or rescue.current_engine(sh) != engine:
-            result.summary = f"Android refused to make {name} the speech engine. {explain(r.out)}"
-            return result
-        rescue.put_setting(sh, "tts_default_locale", None)
-        result.changed_speech = True
-        words.append(f"{name} is the speech engine.")
-        tell(words[-1])
+        if not full or rescue.current_engine(sh) != engine:
+            r = rescue.put_setting(sh, "tts_default_synth", engine)
+            if looks_failed(r.code, r.out) or rescue.current_engine(sh) != engine:
+                result.summary = f"Android refused to make {name} the speech engine. {explain(r.out)}"
+                return result
+            rescue.put_setting(sh, "tts_default_locale", None)
+            result.changed_speech = True
+            words.append(f"{name} is the speech engine.")
+            tell(words[-1])
 
     if stop and stop.is_set():
         result.summary = " ".join([*words, "Stopped."])
@@ -118,13 +132,17 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         if not app.refresh() or not app.services:
             result.summary = " ".join(words + [f"{reader_name(reader)} is not on the device, or it has no accessibility service."])
             return result
-        result.changed_speech = True
+        running = any(s in app.services and not screenreader.is_helper(s) for s in app.enabled)
+        result.changed_speech = result.changed_speech or not running
+        tell(reader_name(reader))
         results = app.turn_on_everything(tell, stop, True)
         component = next((s for s in screenreader.enabled_services(sh) if s in app.services and not screenreader.is_helper(s)), app.services[0])
         if stop and stop.is_set():
             back(sh, before, result.undo)
             result.summary = "Stopped. The accessibility services are as they were before."
             return result
+        if full and running:                    # many apps look at their access only when they start
+            rescue.restart_services(sh, screenreader.enabled_services(sh))
         for attempt in range(6):
             if is_running(sh, component):
                 break

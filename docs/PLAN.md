@@ -43,6 +43,22 @@ A Windows program, written in Python with wxPython, that puts `adb` and related 
 - Ask the person whether the device speaks. No puts back the screen reader, its volume key shortcut and the speech engine. A failed or stopped setup does the same for the screen reader. Permissions stay with the new app, and the program says so.
 - Works the same over USB and Wi-Fi.
 
+### Added by the owner: full access without root or Shizuku
+
+- One button and one key (F7) for the screen reader and the speech engine together. The ones in use are chosen already.
+- Give everything that the app asks for and that adb may give: permissions, switches, exceptions from battery saving, Data Saver and freezing, listeners, Do Not Disturb, and Android's hidden functions.
+- Say honestly what stays closed. Android's source code decides, not hope.
+- Start the screen reader again afterwards and check that it runs.
+
+### Added by the owner: take back all changes
+
+- Before every command that changes something, read how it was and write it to a file on the PC. All jobs go through one place, so no page can forget it. This is also true for commands that are typed.
+- Only the first state is kept. What is shown is the difference between the record and the device as it is now.
+- Order: the right screen reader speaks and is checked, then all the rest, then the screen reader is started again and checked, then the device is read again. Only what is truly back is forgotten.
+- A pulled cable, a refusal or a stop forgets nothing. It can be repeated.
+- A way for changes that were never recorded: reset one app.
+- A test makes sure that every kind of access the program can give can also be taken back.
+
 ### Added by the owner: instructions for screen reader users
 
 - Every step on a device is written in the commands of the chosen screen reader, or in the buttons of the remote control, and says what will be heard.

@@ -11,7 +11,7 @@ import wx
 from comtypes.automation import VARIANT
 from fake import FakeAdb, FakePhone, make_apk
 
-from eadh import keys, speech
+from eadh import keys, paths, speech
 from eadh.settings import Settings
 from eadh.ui import pages as P
 from eadh.ui.command_page import CommandPage
@@ -78,6 +78,7 @@ class Window(MainWindow):
 def window(app):
     phone = FakePhone()
     Window.told, Window.asked, Window.answer = [], [], True
+    (paths.data_dir() / "changes.json").unlink(missing_ok=True)      # what an earlier test changed
     settings = Settings()
     settings.update(undo_speech={}, good_speech={}, history=[], asked_install=True, focus_output=False)
     w = Window(FakeAdb(phone), settings, poll=False)
@@ -170,7 +171,7 @@ def real_key(w, code):
     pump(seconds=0.02)
 
 
-@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 11, 20, 29])
+@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 12, 21, 30])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
     window.show_page(number)
@@ -200,7 +201,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
         seen.append(window.current.title)
         assert window.FindFocus() is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
-    assert len(set(seen)) == len(window.pages) == 30 and window.current is window.pages[0]
+    assert len(set(seen)) == len(window.pages) == 31 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
     assert window.current is window.pages[-1]
     press(window, wx.WXK_PAGEDOWN, ctrl=True)
@@ -213,10 +214,11 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
          "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
-         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
+         "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up",
+METHOD = {"next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up", "full": "full_access", "take_back": "take_back",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 
@@ -398,6 +400,139 @@ def test_setup_window(window):
     wx.CallLater(300, look_and_close)
     assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True)
     assert seen == [["org.new.reader, just installed", "com.new.voice, just installed"]]
+
+
+SANDFLY, TALKBACK, GOOGLE = "io.github.aaron_gh.sandfly", "com.google.android.marvin.talkback", "com.google.android.tts"
+
+
+def open_page(window, kind):
+    page = next(p for p in window.pages if isinstance(p, kind))
+    window.show_page(window.pages.index(page))
+    return page
+
+
+def in_dialog(title, act):
+    """Do something in a window that waits for an answer."""
+    def look():
+        d = next((x for x in wx.GetTopLevelWindows() if x.GetTitle().startswith(title)), None)
+        if d and d.IsModal():
+            act(d)
+        else:
+            wx.CallLater(50, look)
+    wx.CallLater(100, look)
+
+
+def labels(d, kind):
+    return [c for c in controls(d) if isinstance(c, kind)]
+
+
+def test_full_access_and_take_back(window, monkeypatch):
+    """The whole way with the keyboard: F7, the window, its button; then Ctrl+Shift+Z, and the phone is as it was."""
+    from eadh import newreader
+    monkeypatch.setattr(newreader, "WAIT", 0)
+    phone, seen = window.phone, []
+    phone.packages["com.reecedunn.espeak"] = dict(system=False, tts=".TtsService", requested={"android.permission.READ_EXTERNAL_STORAGE"})
+    window.show_page(9)
+
+    def choose(d):
+        seen.extend(check(controls(d), "full access"))
+        text = labels(d, wx.TextCtrl)[0].GetValue()
+        reader, engine = labels(d, wx.Choice)
+        seen.append((reader.GetStringSelection(), engine.GetStringSelection(), labels(d, wx.CheckBox)[0].GetValue(), "trust" in text and "Ctrl+Shift+Z" in text))
+        reader.SetStringSelection(f"SandFly, {SANDFLY}")
+        engine.SetStringSelection("eSpeak NG, com.reecedunn.espeak")
+        d.EndModal(wx.ID_OK)
+    in_dialog("Full access", choose)
+    press(window, wx.WXK_F7)
+    assert pump(lambda: "DUMP" in str(phone.packages[SANDFLY].get("granted")) and window.job is None, 20), (seen, window.told)
+    assert seen == [(f"TalkBack, {TALKBACK}, in use", "com.broken.tts, in use", True, True)]
+    assert "kinds of access" in speech.spoken[-1] and phone.globals["hidden_api_policy"] == "1" and phone.secure["tts_default_synth"] == "com.reecedunn.espeak"
+    assert pump(lambda: any("Does the device speak now" in t for t in window.asked), 8)         # another screen reader, so somebody has to listen
+
+    seen.clear()
+
+    def agree(d):
+        seen.extend(check(controls(d), "take back"))
+        seen.append(labels(d, wx.TextCtrl)[0].GetValue())
+        seen.append(labels(d, wx.Choice)[0].GetStrings())
+        assert not labels(d, wx.CheckBox)
+        d.EndModal(wx.ID_OK)
+    in_dialog("Take back all", agree)
+    press(window, ord("Z"), ctrl=True, shift=True)
+    assert pump(lambda: "talkback" in phone.secure["enabled_accessibility_services"] and window.job is None, 20), (seen, window.told)
+    assert "SandFly: Read contacts, was off, is on" in seen[0] and "changes will be put back as before" in seen[0]
+    assert seen[1] == ["As it was before: TalkBack, speech engine com.broken.tts", "Keep what speaks now: SandFly, speech engine eSpeak NG"]
+    assert not phone.packages[SANDFLY]["granted"] and "hidden_api_policy" not in phone.globals and phone.secure["tts_default_synth"] == "com.broken.tts"
+    assert "taken back" in speech.spoken[-1] and pump(lambda: "still speak" in window.asked[-1], 8)
+    press(window, ord("Z"), ctrl=True, shift=True)
+    assert pump(lambda: window.told and "nothing to take back" in window.told[-1], 8)
+
+
+def test_no_speech_after_taking_back_starts_the_rescue(window):
+    window.answer = False
+    window.ask_still_speaks()
+    finish(window)
+    assert window.phone.secure["tts_default_synth"] == GOOGLE
+
+
+def test_changes_page(window):
+    phone, page = window.phone, open_page(window, P.ChangesPage)
+    assert pump(lambda: page.list.GetString(0) == "No changes by this program", 5) and window.FindFocus() is page.list
+    window.any_page.open()
+    for line in ("adb shell settings put system font_scale 1.3", "wm density 500"):               # also what is typed by hand
+        window.show_page(window.pages.index(window.any_page))
+        window.any_page.line.SetValue(line)
+        window.any_page.on_run()
+        finish(window)
+    assert phone.system["font_scale"] == "1.3" and phone.screen["density"] == "500"
+    page = open_page(window, P.ChangesPage)
+    assert pump(lambda: page.list.GetCount() == 2, 5), page.list.GetStrings()
+    page.list.SetSelection(next(i for i, t in enumerate(page.list.GetStrings()) if "font_scale" in t))
+    window.answer = False
+    page.one()
+    assert "font_scale" in window.asked[-1] and phone.system["font_scale"] == "1.3" and not window.job       # No changes nothing
+    window.answer = True
+    page.one()
+    finish(window)
+    assert "font_scale" not in phone.system and phone.screen and pump(lambda: page.list.GetCount() == 1, 5)
+    phone.state = "offline"
+    window.set_devices(window.adb.devices(), {"names": [], "debugging": False})
+    assert pump(lambda: page.list.GetString(0) == "No device is ready", 5)
+
+
+def test_reset_one_app(window, monkeypatch):
+    phone, page = window.phone, open_page(window, P.ChangesPage)
+    phone.packages[SANDFLY]["granted"] = {"android.permission.READ_CONTACTS"}                           # given by an older version
+    monkeypatch.setattr(window, "pick_app", lambda use: use(SANDFLY))
+    page.reset()
+    finish(window)
+    assert "keeps its data" in window.asked[-1] and not phone.packages[SANDFLY]["granted"] and "taken away from SandFly" in speech.spoken[-1]
+
+
+def test_installed_apps_are_remembered_and_stay_unless_chosen(window, tmp_path):
+    make_apk(tmp_path / "game.apk", "com.new.game")
+    make_apk(tmp_path / "old.apk", "com.example.game")                                                  # was there before: only an update
+    page = open_page(window, P.SideloadPage)
+    page.add([str(p) for p in tmp_path.iterdir()])
+    assert pump(lambda: len(page.jobs) == 2, 5)
+    page.on_run()
+    window.phone.packages["com.new.game"] = dict(system=False)
+    finish(window)
+    page = open_page(window, P.ChangesPage)
+    assert pump(lambda: page.list.GetString(0) == "com.new.game: the app was installed by this program", 5) and page.list.GetCount() == 1
+    seen = []
+
+    def look(d):
+        seen.append((check(controls(d), "take back"), labels(d, wx.CheckBox)[0].GetValue(), labels(d, wx.TextCtrl)[0].GetValue()))
+        d.EndModal(wx.ID_CANCEL)
+    in_dialog("Take back all", look)
+    window.take_back()
+    assert pump(lambda: seen, 8) and seen[0][:2] == ([], False) and "They stay, unless" in seen[0][2]
+    pump(seconds=0.3)
+    assert not window.job and "com.new.game" in window.phone.packages
+    page.one()
+    finish(window)
+    assert "with its data" in window.asked[-1] and "com.new.game" not in window.phone.packages
 
 
 def test_catalog_page_runs_and_asks(window):

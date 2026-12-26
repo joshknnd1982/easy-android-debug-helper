@@ -26,7 +26,8 @@ class FakePhone:
                 PERM + x for x in ("DUMP", "MANAGE_ONGOING_CALLS", "WRITE_SECURE_SETTINGS", "READ_CONTACTS", "SYSTEM_ALERT_WINDOW", "INTERNET", "INJECT_EVENTS", "BODY_SENSORS")}),
             "com.example.game": dict(system=False),
         }
-        self.ops, self.volumes = {}, {3: [9, 15], 10: [0, 15]}
+        self.ops, self.uid_ops, self.volumes = {}, {}, {3: [9, 15], 10: [0, 15]}
+        self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
             setattr(self, key, value)
@@ -34,6 +35,9 @@ class FakePhone:
     def ready(self, name):
         p = self.packages.get(name)
         return p and p.get("state", "ready") == "ready"
+
+    def uid(self, name):
+        return str(10100 + list(self.packages).index(name))
 
     def services(self, key):
         return "\n".join(f"  {n}/{c}" for n, p in self.packages.items() if p.get(key) and self.ready(n) for c in ([p[key]] if isinstance(p[key], str) else p[key]))
@@ -45,6 +49,15 @@ class FakePhone:
         if text.startswith("echo maker="):
             lines = [f"{m.group(1)}={self.props.get(m.group(2), '')}" for m in re.finditer(r"echo (\w+)=\$\(getprop ([\w.]+)\)", text)]
             return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"
+        m = re.match(r'for o in (.*?); do echo "@ \$o"; appops get (\S+) \$o 2>&1; done$', text)
+        if m:                                   # one switch by name: the value of the app's number first, then the app's own
+            out = ""
+            for op in m.group(1).split():
+                known = re.fullmatch(r"[A-Z_0-9]+", op) and not op.startswith("NOT_THERE")
+                uid, own = self.uid_ops.get((m.group(2), op)), self.ops.get((m.group(2), op))
+                out += f"@ {op}\n" + ("Error: Unknown operation string: x\n" if not known else (f"Uid mode: {op}: {uid}\n" if uid else "") + (f"{op}: {own}; time=+2h3m ago\n" if own else "")
+                                      or "No operations.\nDefault mode: allow\n")
+            return 0, out
         out, code = "", 0
         for part in re.split(r";\s*(?![^']*'(?:[^']*'[^']*')*[^']*$)", text):
             code, more = self.one(part.strip())
@@ -73,6 +86,8 @@ class FakePhone:
             key = "tts" if "TTS_SERVICE" in text else "a11y" if "AccessibilityService" in text else "listener"
             found = self.services(key)
             return 0, f"{len(found.splitlines())} services found:\n{found}\n" if found else "No services found\n"
+        if a[:4] == ["pm", "list", "packages", "--uid"]:
+            return 0, "".join(f"package:{n} uid:{a[4]}\n" for n in self.packages if self.uid(n) == a[4])
         if a[:3] == ["pm", "list", "packages"]:
             flag = a[3] if len(a) > 3 else ""
             def fits(n, p):
@@ -83,8 +98,8 @@ class FakePhone:
             self.packages[a[3]]["state"] = "ready"
             return 0, f"Package {a[3]} installed for user: 0\n"
         if a[:2] == ["pm", "enable"]:
-            self.packages[a[2]]["state"] = "ready"
-            return 0, f"Package {a[2]} new state: enabled\n"
+            self.packages[a[-1]]["state"] = "ready"
+            return 0, f"Package {a[-1]} new state: enabled\n"
         if a[0] == "pm" and a[1] in ("grant", "revoke"):
             p = self.packages.get(a[-2])
             if p is None:
@@ -94,8 +109,35 @@ class FakePhone:
             if a[-1].endswith(("INTERNET", "INJECT_EVENTS")):
                 return 255, f"Exception occurred while executing 'grant':\njava.lang.SecurityException: Permission {a[-1]} requested by {a[-2]} is not a changeable permission type\n"
             granted = p.setdefault("granted", set())
+            if a[1] == "revoke" and a[-1] in granted:
+                self.kills += 1                 # Android ends an app that loses a permission
             granted.add(a[-1]) if a[1] == "grant" else granted.discard(a[-1])
             return 0, ""
+        if a[0] == "pm" and a[1] in ("disable-user", "uninstall"):
+            if a[1] == "disable-user" or "--user" in a:
+                self.packages[a[-1]]["state"] = "disabled" if a[1] == "disable-user" else "removed"
+            else:
+                del self.packages[a[-1]]
+            return 0, "Success\n"
+        if a[:2] == ["pm", "path"]:
+            return (0, f"package:/data/app/{a[2]}/base.apk\n") if a[2] in self.packages else (1, "")
+        if a[:3] == ["cmd", "netpolicy", "list"]:
+            uids = self.data["white" if "white" in a[3] else "black"]
+            return 0, "Restrict background whitelisted UIDs: " + (" ".join(sorted(uids)) or "none") + " \n"
+        if a[:2] == ["cmd", "netpolicy"]:
+            color = "white" if "white" in a[3] else "black"
+            if a[2] == "remove" and a[4] not in self.data[color]:
+                return 255, f"Error: UID {a[4]} not {color}listed\n"
+            for uids in self.data.values():
+                uids.discard(a[4])
+            if a[2] == "add":
+                self.data[color].add(a[4])
+            return 0, ""
+        if a[0] == "wm":
+            if len(a) > 2:
+                self.screen.pop(a[1], None) if a[2] == "reset" else self.screen.update({a[1]: a[2]})
+                return 0, ""
+            return 0, f"Physical {a[1]}: 420\n" + (f"Override {a[1]}: {self.screen[a[1]]}\n" if a[1] in self.screen else "")
         if a[:3] == ["dumpsys", "activity", "services"]:
             on = self.secure.get("enabled_accessibility_services", "").split(":")
             package = a[3].split("/")[0]
@@ -119,23 +161,27 @@ class FakePhone:
                 return 0, f"Unable to find package: {a[2]}\n"
             asked = "".join(f"      {x}\n" for x in sorted(p.get("requested", ())))
             given = "".join(f"      {x}: granted={'true' if x in p.get('granted', ()) else 'false'}\n" for x in sorted(p.get("requested", ())))
-            return 0, f"Packages:\n  Package [{a[2]}] (1a2b3c):\n    versionName=1.0\n" + (f"    requested permissions:\n{asked}    install permissions:\n{given}" if asked else "")
+            return 0, f"Packages:\n  Package [{a[2]}] (1a2b3c):\n    userId={self.uid(a[2])}\n    versionName=1.0\n" + (f"    requested permissions:\n{asked}    install permissions:\n{given}" if asked else "")
         if a[0] == "appops" or a[:2] == ["cmd", "appops"]:
             a = a[a.index("appops") + 1:]
+            table = self.uid_ops if "--uid" in a else self.ops
             a = [x for x in a if x != "--uid"]
             if a[0] == "set":
-                self.ops[(a[1], a[2])] = a[3]
+                table[(a[1], a[2])] = a[3]
                 return 0, ""
-            return 0, "".join(f"{op}: {mode}\n" for (n, op), mode in self.ops.items() if n == a[1]) or "No operations.\n"
+            own = lambda t: "".join(f"{op}: {mode}\n" for (n, op), mode in t.items() if n == a[1])      # noqa: E731
+            return 0, ("Uid mode: " + own(self.uid_ops) if own(self.uid_ops) else "") + own(self.ops) or "No operations.\n"        # said once, as Android does
         if a[:3] == ["dumpsys", "deviceidle", "whitelist"]:
             if len(a) > 3:
                 (self.whitelist.add if a[3][0] == "+" else self.whitelist.discard)(a[3][1:])
                 return 0, ("Added: " if a[3][0] == "+" else "Removed: ") + a[3][1:] + "\n"
             return 0, "".join(f"user,{n},10123\n" for n in self.whitelist)
         if a[:2] == ["cmd", "notification"]:
-            if a[2] == "allow_listener":
-                self.listeners.add(a[3])
+            if a[2] in ("allow_listener", "disallow_listener"):
+                (self.listeners.add if a[2] == "allow_listener" else self.listeners.discard)(a[3])
                 self.secure["enabled_notification_listeners"] = ":".join(self.listeners)
+            if a[2] in ("allow_dnd", "disallow_dnd"):
+                self.secure["enabled_notification_policy_access_packages"] = a[3] if a[2] == "allow_dnd" else ""
             return 0, ""
         if a[:3] == ["cmd", "media_session", "volume"]:
             stream = int(a[a.index("--stream") + 1])
