@@ -85,9 +85,10 @@ if __name__ == "__main__":
     settings = Settings()
     settings.update(asked_install=True)
     window = MainWindow(FakeAdb(FakePhone()), settings, poll=False)
-    for name in set(METHOD.values()):
+    for name in set(METHOD.values()) - {"on_explain"}:
         setattr(window, name, lambda *a, _n=name, **k: hits.append(_n))
-    window.pages[0].on_run = lambda: hits.append("on_run")
+    for name in ("on_run", "on_explain"):                   # these belong to the page
+        setattr(window.pages[0], name, lambda _n=name: hits.append(_n))
     window.Show()
     window.Raise()
     threading.Thread(target=typist, args=(window,), daemon=True).start()

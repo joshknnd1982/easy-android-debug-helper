@@ -26,7 +26,7 @@ def main():
     write("SHA256SUMS.txt", "".join(f"{s}  {n}\n" for n, s in sums.items()))
     files = "\n".join(f"- `{names[k]}`: {text}." for k, text in KINDS.items())
     checks = "\n".join(f"- `{n}`\n  `{s}`" for n, s in sums.items())
-    write("notes.md", f"""Easy Android Debug Helper makes adb easy to use with NVDA, JAWS and Narrator. It gives Android screen readers the access they need, sets up a new screen reader and speech engine for you, brings speech back when a phone goes silent, and installs many apps at once.
+    write("notes.md", f"""Easy Android Debug Helper makes adb easy to use with NVDA, JAWS and Narrator. It gives Android screen readers and speech engines full access without root or Shizuku, takes all changes back when you want to start over, sets up a new screen reader and speech engine for you, brings speech back when a phone goes silent, reads the device's screen on your PC, and installs many apps at once.
 
 {part}
 ## Which file

@@ -360,7 +360,7 @@ The program has no voice of its own. It speaks through NVDA, JAWS, or the Window
 
 ## Privacy
 
-The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. What the Device screen and Notifications pages read, and what you type there, is never written into the log, the command output or a problem report. It stays on your PC unless you send it yourself.
+The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. What the Device screen and Notifications pages read, and what you type there, is never written into the log, the command output or a problem report. The log stays on your PC unless you send it yourself.
 
 ## Safety
 
