@@ -246,14 +246,27 @@ class Adb:
                     log.error("the adb server did not start")
 
     def stop_server(self) -> None:
-        """End the server only when this program started it, so nothing of ours stays running."""
-        if self.started_server and self.available:
-            try:
-                subprocess.run([self.exe(), "kill-server"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, timeout=8, cwd=tempfile.gettempdir())
-            except (OSError, subprocess.TimeoutExpired):
-                log.error("the adb server did not stop")
+        """End the server only when this program started it, so nothing of ours stays running.
+        A start that is still going on is waited for: otherwise its server would stay behind."""
+        waited = self._server_lock.acquire(timeout=15)
+        try:
+            if not (self.started_server and self.available):
+                return
+            for _attempt in range(2):
+                try:
+                    subprocess.run([self.exe(), "kill-server"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, timeout=8, cwd=tempfile.gettempdir())
+                except (OSError, subprocess.TimeoutExpired):
+                    log.error("the adb server did not stop")
+                end = time.monotonic() + 2
+                while server_running() and time.monotonic() < end:
+                    time.sleep(0.1)
+                if not server_running():
+                    break
             self.started_server = False
+        finally:
+            if waited:
+                self._server_lock.release()
 
     def argv(self, args: list, serial: str = "", tool: str = "adb") -> list:
         exe = self.exe(tool)

@@ -14,6 +14,7 @@ What is new in each version, newest first.
 - **New: you hear at once when a command waits for a device.** Before, fastboot waited without a word. How to test: this needs a device in the bootloader whose driver is missing. The program says that Fastboot waits, and that Escape stops it.
 - **Better: long jobs end with the main reason.** When several permissions are refused, you hear the reason that came most often and what to do, and each piece of advice is written only once. How to test: on a phone whose maker blocks this, for example Xiaomi without USB debugging (Security settings), press Turn on everything on the Screen reader access page.
 - **Fixed: a search that finds nothing is no longer called a failure.** You hear Nothing was found. How to test: on the Any command page type getprop | grep nosuchword and press Enter.
+- **Fixed: adb could stay running when the program was closed in its first seconds.** This happened on slow PCs, while adb was still starting. How to test: start the program and close it at once with Alt+F4. In Task Manager, adb.exe is gone after some seconds.
 - **Fixed: a wrong hint when a network device has not allowed this PC yet.** The program spoke of a wrong pairing code. Now it says how to allow the PC on the device. How to test: connect over the network to a device that has not allowed this PC, and listen to the answer.
 
 ## 1.1.0, 2026-12-26

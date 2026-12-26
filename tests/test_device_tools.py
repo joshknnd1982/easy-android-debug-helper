@@ -226,3 +226,35 @@ def test_apps_that_have_a_permission():
     assert permissions.holders(sh, p) == []
     phone.packages["io.github.aaron_gh.sandfly"]["granted"] = {PERM + "READ_CONTACTS"}
     assert permissions.holders(sh, p) == ["io.github.aaron_gh.sandfly"]
+
+
+def test_closing_while_adb_starts_leaves_no_server(monkeypatch):
+    """The window can be closed while adb's server is still starting. It must be ended all the same, and a server of somebody else must stay."""
+    import threading
+    import time
+
+    from eadh import adb
+    a, calls, up = adb.Adb(""), [], threading.Event()
+    monkeypatch.setattr(a, "exe", lambda tool="adb": "adb.exe")
+    monkeypatch.setattr(adb.Adb, "available", property(lambda self: True))
+
+    def run(argv, **_more):
+        calls.append(argv[1])
+        if argv[1] == "start-server":
+            time.sleep(0.5)
+            up.set()
+        elif calls.count("kill-server") == 2:                   # the first try is lost, as on a very busy PC
+            up.clear()
+    monkeypatch.setattr(adb.subprocess, "run", run)
+    monkeypatch.setattr(adb, "server_running", up.is_set)
+    starting = threading.Thread(target=a.ensure_server)
+    starting.start()
+    time.sleep(0.1)
+    a.stop_server()
+    starting.join()
+    assert calls == ["start-server", "kill-server", "kill-server"] and not up.is_set()
+    up.set()
+    calls.clear()
+    a.ensure_server()
+    a.stop_server()
+    assert calls == [] and up.is_set()
