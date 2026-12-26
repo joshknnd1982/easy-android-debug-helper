@@ -41,7 +41,7 @@ Windows may say that it protected your PC, because the program is new and has no
 
 GitHub's machines tested this version on 64-bit Windows, with the 32-bit program, and on a real ARM64 PC: every page, every control's name, the Tab order, every key with real key presses, installing, updating and uninstalling. Google's real adb was used.
 
-**It has not been tried on a real Android device.** The author has none. Everything a device does was simulated, and commands were checked in Android's source code. If something does not work on yours, please tell us.
+**It has not been tried on a real Android device.** The author has none. Everything a device does was simulated, and commands were checked in Android's source code. Also not tested: Windows 10 itself (the test PCs had Windows 11 and Windows Server) and speech with JAWS. If something does not work on yours, please tell us.
 
 ## Report a problem
 

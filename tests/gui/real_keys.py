@@ -23,7 +23,7 @@ from eadh.settings import Settings  # noqa: E402
 from eadh.ui.main import MainWindow  # noqa: E402
 
 VK = {wx.WXK_TAB: win32con.VK_TAB, wx.WXK_PAGEDOWN: win32con.VK_NEXT, wx.WXK_PAGEUP: win32con.VK_PRIOR, wx.WXK_ESCAPE: win32con.VK_ESCAPE}
-hits, problems, focus = [], [], []
+hits, problems, focus, reached = [], [], [], []
 
 
 EXTENDED = (win32con.VK_NEXT, win32con.VK_PRIOR)            # without this flag Windows takes them for the keys on the number pad
@@ -72,8 +72,9 @@ def typist(window):
     for _ in range(12):                                    # Tab goes round
         wx.CallAfter(lambda: focus.append(wx.Window.FindFocus()))
         key(wx.WXK_TAB)
-    if len({id(f) for f in focus if f}) < 6:
-        problems.append(f"Tab reached only {len({id(f) for f in focus if f})} controls")
+    reached.append(len({id(f) for f in focus if f}))                        # counted while the window still exists
+    if reached[0] < 6:
+        problems.append(f"Tab reached only {reached[0]} controls")
     wx.CallAfter(window.Destroy)
     wx.CallAfter(wx.GetApp().ExitMainLoop)
 
@@ -91,5 +92,5 @@ if __name__ == "__main__":
     window.Raise()
     threading.Thread(target=typist, args=(window,), daemon=True).start()
     app.MainLoop()
-    print("\n".join(problems) or f"All {sum(len(w) for w in PRESS.values())} key presses worked, and Tab reached {len({id(f) for f in focus if f})} controls.", flush=True)
+    print("\n".join(problems) or f"All {sum(len(w) for w in PRESS.values())} key presses worked, and Tab reached {reached[0]} controls.", flush=True)
     os._exit(1 if problems else 0)

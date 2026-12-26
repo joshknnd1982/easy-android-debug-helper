@@ -2,7 +2,7 @@
 
 - Written: 2026-12-26, by Claude Code (Opus 5.6)
 - Project: Easy Android Debug Helper, `C:\Users\<you>\OneDrive\dev\androidhelper`, https://github.com/joshknnd1982/easy-android-debug-helper
-- Status: version 1.0.0 is released.
+- Status: version 1.0.0 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.0.0 (made from commit a7c147a)
 
 ## Where we are
 
@@ -13,13 +13,20 @@ The program is finished as `claude.md` asks (r1 to r8), with what the owner adde
 - 30 pages, 538 commands, 1569 permissions, 62 kinds of access for screen readers.
 - Speech rescue (F9), setup of new screen readers and speech engines (F8), sideloading of files, bundles and folders.
 - Tests on GitHub for x64, x86 and ARM64, with real key presses, and an install, update and uninstall check.
-- Public repository with issues on, and the full release 1.0.0.
+- Public repository with issues on, and the full release 1.0.0. The published installer was downloaded again and its checksum compared, and it was installed, used, updated and removed on the owner's PC.
+
+## Run for this version
+
+- `python tests/run_all.py`: 80 tests, all passed, on x64, x86 and ARM64.
+- `python release/check_install.py SETUP.exe --tools`: 21 checks, all passed, on Windows 11, Windows Server 2022, Windows Server 2025 and Windows 11 on ARM.
+- 25 real key presses on GitHub's machines, all passed. A 40 second run without pause: no crash.
 
 ## Not done, not tested
 
 - Nothing was tried on a real Android device. The owner has none. Reports will come as GitHub issues.
 - Speech through JAWS was not heard; JAWS is not on the owner's PC.
 - Windows 10 itself was not tested, only Windows 11 and Windows Server.
+- The owner's Chrome bookmarks could not be read with the browser extension. Public sources were used. The screen reader Vidente was not found there; new screen readers are recognized without a list.
 
 ## Decided without asking
 
