@@ -156,6 +156,11 @@ class FakePhone:
             if a[1] == "disable-user":
                 return 0, f"Package {a[-1]} new state: disabled-user\n"
             return 0, "Success\n"
+        if a[:2] == ["pm", "clear"]:
+            self.packages[a[-1]].pop("granted", None)            # Android takes the permissions away with the data
+            on = self.secure.get("enabled_accessibility_services", "").split(":")
+            self.secure["enabled_accessibility_services"] = ":".join(s for s in on if not s.startswith(a[-1] + "/"))
+            return 0, "Success\n"
         if a[:2] == ["pm", "path"]:
             return (0, f"package:/data/app/{a[2]}/base.apk\n") if a[2] in self.packages else (1, "")
         if a[:3] == ["cmd", "netpolicy", "list"]:

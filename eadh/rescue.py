@@ -8,7 +8,7 @@ Every value is read first, so all of it can be put back.
 import re
 from dataclasses import dataclass, field
 
-from . import screenreader
+from . import errors, screenreader
 from .adb import looks_failed, sh_quote
 
 GOOGLE = "com.google.android.tts"
@@ -264,7 +264,67 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
             return result
     make_it_speak(sh)
     result.ok = True
-    step(True, f"Finished. The phone uses {info.name} now. If you still hear nothing, choose Try the next engine.")
+    step(True, f"Finished. The phone uses {info.name} now. If you still hear nothing, choose Try the next engine. If you hear speech but cannot understand it, press F3.")
+    return result
+
+
+def normal_speech(sh, report=None) -> Outcome:
+    """For speech that is there but cannot be understood: rate, pitch and language as on a new device, and a middle volume.
+    The speech engine and the screen reader stay. What was before is in .undo, as after a rescue."""
+    result = Outcome()
+
+    def step(ok: bool, text: str):
+        result.steps.append((ok, text))
+        if report:
+            report(text)
+
+    first = sh("settings get secure tts_default_rate")
+    if looks_failed(first.code, first.out):
+        step(False, first.why)
+        return result
+    result.undo = read_settings(sh)
+    refused = ""
+    for key, word in (("tts_default_rate", "speech rate"), ("tts_default_pitch", "speech pitch")):
+        was = result.undo.get(key)
+        if was in (None, "", "100"):
+            step(True, f"The {word} was already normal.")
+            continue
+        r = put_setting(sh, key, None)                      # without a value Android uses its own, which is 100 percent
+        now = sh(f"settings get secure {key}").out.strip()
+        if looks_failed(r.code, r.out) or now not in ("null", "100", ""):
+            refused = r.why if looks_failed(r.code, r.out) else errors.tell("SecurityException")
+            step(False, f"The {word} is still {was} percent. {refused}")
+        else:
+            step(True, f"The {word} was {was} percent. It is normal again, 100 percent.")
+    if result.undo.get("tts_default_locale"):
+        put_setting(sh, "tts_default_locale", None)
+        step(True, "The speech language follows the phone's language again.")
+    volumes = {}
+    for stream, word in STREAMS:
+        found = _volume(sh, stream)
+        if not found:
+            continue
+        tool, level, highest = found
+        want = max(1, (highest * 6 + 5) // 10)
+        if highest * 0.4 <= level <= highest * 0.8:
+            step(True, f"The {word} volume is {level} of {highest}. That is well.")
+        else:
+            sh(f"{tool} --stream {stream} --set {want}")
+            volumes[str(stream)] = level
+            step(True, f"The {word} volume was {level} of {highest}. It is now {want}.")
+    result.undo["volumes"] = volumes
+    engine = current_engine(sh)
+    if engine:
+        sh(f"am force-stop {sh_quote(engine)}")             # it starts again by itself, with the new values
+    services = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
+    if services:
+        restart_services(sh, services)
+    make_it_speak(sh)
+    if refused:
+        step(False, "Not everything could be put back to normal. " + refused)
+        return result
+    result.ok = True
+    step(True, "Finished. Speech rate, pitch and volume are normal." + ("" if services else " No screen reader is on. Press F9 to turn one on."))
     return result
 
 

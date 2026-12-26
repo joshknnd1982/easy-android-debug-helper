@@ -336,6 +336,7 @@ The Help window (F1) has the same list.
 - **Ctrl+E**: Explain the selected permission or command in plain words.
 - **Escape**: Stop the command that is running.
 - **F9** or **Ctrl+Shift+S**: Speech rescue: bring speech back on the phone at once.
+- **F3** or **Ctrl+Shift+V**: Normal speech: put speech rate, pitch and volume back to normal.
 - **F8** or **Ctrl+Shift+N**: Set up a new screen reader or speech engine on the device.
 - **F7** or **Ctrl+Shift+A**: Full access for the screen reader and speech engine, without root or Shizuku.
 - **Ctrl+Shift+Z**: Take back all changes that this program made on the device.

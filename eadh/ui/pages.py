@@ -242,6 +242,9 @@ class RescuePage(BasePage):
     ABOUT = ("Use this when your phone or TV has lost speech, for example after choosing a speech engine that does not work.\n"
              "Connect the device and press F9, or the first button. The program chooses a working built-in speech engine, turns it on if it was turned off, "
              "raises a volume that is too low, starts the screen reader again and makes the device say something.\n"
+             "When the device speaks but you cannot understand it, because it is much too fast, too slow, too high, too low, too quiet or too loud, press F3, or the second button. "
+             "Speech rate and pitch go back to Android's own 100 percent, the speech language follows the phone, and the volume goes to the middle. Then the program asks whether you can understand the device. "
+             "If not, it can also reset the settings inside your screen reader. Undo the last rescue brings the former rate, pitch and volume back.\n"
              "The device must already trust this PC, because a silent phone cannot read you the question Allow USB debugging. "
              "So press Prepare for a rescue today, while speech works. Android otherwise forgets this PC after 7 days without a connection.\n"
              "If the device never trusted this PC: ask the assistant on the phone, by voice, to turn on TalkBack. Or connect a USB or Bluetooth keyboard to the phone, "
@@ -249,7 +252,7 @@ class RescuePage(BasePage):
              "Space to check the box and Enter to choose Allow. Your PC says when the phone is ready.")
 
     def build(self):
-        self.go = self.first = w.buttons(self, self.box, ("Bring speech &back now", self.main.rescue_speech))[0]
+        self.go = self.first = w.buttons(self, self.box, ("Bring speech &back now", self.main.rescue_speech), ("&Normal speech rate, pitch and volume", self.main.normal_speech))[0]
         w.reading_box(self, self.box, "How this works", 130, 1, self.ABOUT)
         self.list = w.listbox(self, self.box, "Speech engines on the device", ["Not read yet"], 110)
         w.buttons(self, self.box, ("Use the selected &engine", self.use), ("Try the ne&xt engine", self.next), ("Undo the last rescue", self.undo))
@@ -306,7 +309,7 @@ class RescuePage(BasePage):
         if serial not in saved:
             self.main.tell("There is no rescue to undo for this device.")
             return
-        if not self.main.ask("The speech engine, volumes and screen reader from before the first rescue will be put back. If they did not work, the device will be silent again. Continue?"):
+        if not self.main.ask("The speech engine, rate, pitch, volumes and screen reader from before the first rescue will be put back. If they did not work, the device will be silent again. Continue?"):
             return
 
         def work(job):

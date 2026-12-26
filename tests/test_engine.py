@@ -67,6 +67,29 @@ def test_rescue_from_a_broken_engine_and_undo():
     assert phone.secure["tts_default_synth"] == "com.broken.tts" and phone.volumes[10][0] == 0
 
 
+def test_normal_speech_and_undo():
+    phone, _a, sh = connect()
+    phone.secure.update(tts_default_synth="com.google.android.tts", tts_default_rate="20", tts_default_pitch="400", tts_default_locale="com.google.android.tts:zho-CHN")
+    before = {**phone.secure}
+    r = rescue.normal_speech(sh)
+    assert r.ok and not {"tts_default_rate", "tts_default_pitch", "tts_default_locale"} & set(phone.secure)
+    assert phone.secure["tts_default_synth"] == before["tts_default_synth"] and phone.secure["enabled_accessibility_services"] == before["enabled_accessibility_services"]
+    assert phone.volumes[10][0] == 9 and phone.volumes[3][0] == 9 and "am force-stop com.google.android.tts" in phone.log
+    assert all(ok for ok, _t in rescue.undo(sh, r.undo)) and phone.secure == before and phone.volumes[10][0] == 0
+    again = rescue.normal_speech(sh)
+    assert any("rate was 20 percent" in t for _ok, t in again.steps)
+    assert sum("already normal" in t for _ok, t in rescue.normal_speech(sh).steps) == 2
+
+
+def test_normal_speech_that_is_refused_says_why():
+    phone, _a, sh = connect(refuse="settings delete")
+    phone.secure["tts_default_rate"] = "600"
+    r = rescue.normal_speech(sh)
+    assert not r.ok and "Not everything" in r.summary and "What you can do: " in r.summary
+    phone.state = "unauthorized"
+    assert "Always allow" in rescue.normal_speech(sh).summary
+
+
 @pytest.mark.parametrize("state", ["disabled", "removed"])
 def test_rescue_turns_the_built_in_engine_on_again(state):
     phone, _a, sh = connect()

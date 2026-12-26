@@ -214,11 +214,11 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
          "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "explain": [(ord("E"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
-         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
          "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up", "full": "full_access", "take_back": "take_back",
+METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "setup": "set_up", "full": "full_access", "take_back": "take_back",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 
@@ -800,6 +800,33 @@ def test_uninstall_page(window, monkeypatch):
     page.fill(True)
     page.uninstall()
     assert not window.job and phone.ready("com.netflix.mediaclient")
+
+
+def test_speech_that_cannot_be_understood(window, monkeypatch):
+    """F3: rate, pitch and volume are normal. After two times No the screen reader's own settings are new, and it keeps its access."""
+    from eadh import newreader
+    monkeypatch.setattr(newreader, "WAIT", 0)
+    phone = window.phone
+    talkback, right = phone.packages["com.google.android.marvin.talkback"], "android.permission.READ_PHONE_STATE"
+    talkback["granted"] = {right}
+    phone.secure.update(tts_default_synth="com.google.android.tts", tts_default_rate="600", tts_default_pitch="25")
+    phone.volumes[3][0] = 15
+    answers = [False, True, True]
+    monkeypatch.setattr(window, "ask", lambda text: window.asked.append(text) or answers.pop(0))
+    press(window, wx.WXK_F3)
+    finish(window)
+    assert speech.spoken[-1] == "Finished. Speech rate, pitch and volume are normal."
+    assert "tts_default_rate" not in phone.secure and "tts_default_pitch" not in phone.secure and phone.volumes[3][0] == 9 and phone.volumes[10][0] == 9
+    assert "speech rate was 600 percent" in window.output.GetValue()
+    assert pump(lambda: len(answers) == 0 and window.job is None, 12)
+    assert "Can you understand" in window.asked[0] and "Reset TalkBack now?" in window.asked[1] and "Can you understand" in window.asked[2]
+    assert any(c == "pm clear com.google.android.marvin.talkback" for c in phone.log) and talkback["granted"] == {right}
+    assert "talkback" in phone.secure["enabled_accessibility_services"].lower()
+    window.show_page(1)
+    answers.append(True)
+    window.pages[1].undo()
+    finish(window)
+    assert phone.secure["tts_default_rate"] == "600" and phone.secure["tts_default_pitch"] == "25" and phone.volumes[3][0] == 15
 
 
 def test_single_commands_protect_the_system(window):

@@ -525,6 +525,59 @@ class MainWindow(wx.Dialog):
         if self.start_job("Speech rescue", work, done):
             job = self.job
 
+    def normal_speech(self):
+        """For speech that is too fast, too slow, too high, too low, too quiet or too loud to be understood."""
+        if self.job:
+            self.say(f"{self.job.title} is still running. Press Escape to stop it.")
+            return
+        if not self.ready():
+            return
+        serial = self.serial
+
+        def work(job):
+            job.result = rescue.normal_speech(job.sh, job.report)
+            return job.result.ok, " ".join(text for ok, text in job.result.steps[-1:])
+
+        def done(ok):
+            result = job.result
+            if result and result.undo:                      # Undo the last rescue brings the oldest values back
+                kept = self.settings["undo_speech"].setdefault(serial, {})
+                for key, value in result.undo.items():
+                    kept.setdefault(key, value)
+                self.settings.save()
+            for page in self.pages:
+                if page.built:
+                    page.device_changed()
+            services = screenreader.split_services((result.undo.get("enabled_accessibility_services") or "") if result else "")
+            if ok and services:
+                wx.CallLater(2500, self.ask_understand, serial, [screenreader.full_component(s) for s in services])
+        if self.start_job("Normal speech", work, done):
+            job = self.job
+
+    def ask_understand(self, serial, services):
+        """Only a person can tell. No goes one step further: the settings inside the screen reader itself."""
+        if self.closing or self.job or self.serial != serial or self.ask("Can you understand the device now?\n\nYes: everything is well. No: there is one more step."):
+            return
+        reader = next((s for s in services if screenreader.is_reader(s)), services[0]).split("/")[0]
+        name = screenreader.reader_name(reader)
+        if not self.ask(f"{name} also has a speed, a pitch, a volume and a voice of its own. A PC cannot change them one by one, but it can reset {name} to how it was when it was new.\n\n"
+                        f"This deletes all settings that you made inside {name}, such as your own gestures and labels, and cannot be undone. {name} keeps its access and is turned on again.\n\nReset {name} now?"):
+            self.tell("Nothing more was changed. What you can do: on the Speech rescue page, press Try the next engine, because another voice may be easier to understand.")
+            return
+
+        def work(job):
+            return newreader.fresh_reader(job.raw, reader, job.report)
+
+        def done(ok):
+            if ok:
+                wx.CallLater(2500, still)
+
+        def still():
+            if not self.closing and not self.job and not self.ask("Can you understand the device now?"):
+                self.tell("Then the voice itself may be the cause. What you can do: on the Speech rescue page, press Try the next engine. "
+                          "Or press Open the device's speech settings, and choose another voice or language on the device.")
+        self.start_job(f"Resetting {name}", work, done)
+
     # ----- a new screen reader or speech engine --------------------------------------------------------------------
 
     def set_up(self, new=None):
@@ -784,7 +837,7 @@ class MainWindow(wx.Dialog):
         code = {wx.WXK_NUMPAD_PAGEDOWN: wx.WXK_PAGEDOWN, wx.WXK_NUMPAD_PAGEUP: wx.WXK_PAGEUP}.get(code, code)       # the same keys on the number pad
         action, focus = None, self.FindFocus()
         if not alt and not ctrl and not shift:
-            action = {wx.WXK_ESCAPE: self.stop, wx.WXK_F1: self.help, wx.WXK_F2: self.say_status, wx.WXK_F5: self.refresh_all,
+            action = {wx.WXK_ESCAPE: self.stop, wx.WXK_F1: self.help, wx.WXK_F2: self.say_status, wx.WXK_F3: self.normal_speech, wx.WXK_F5: self.refresh_all,
                       wx.WXK_F6: self.toggle_output, wx.WXK_F7: self.full_access, wx.WXK_F8: self.set_up, wx.WXK_F9: self.rescue_speech}.get(code)
             if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and focus and not isinstance(focus, wx.Button) and self.current.on_enter(focus):
                 return
@@ -797,7 +850,7 @@ class MainWindow(wx.Dialog):
                 self.show_page(self.book.GetSelection() + (-1 if back else 1))
                 return
             if shift:
-                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back}.get(code)
+                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech}.get(code)
             elif ord("0") <= code <= ord("9"):
                 self.show_page((code - ord("1")) % 10)
                 return

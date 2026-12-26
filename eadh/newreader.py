@@ -85,6 +85,42 @@ def back(sh, before: list, undo: dict) -> None:
     rescue.put_shortcut_back(sh, undo)
 
 
+def fresh_reader(sh, package: str, report=None) -> tuple:
+    """Delete a screen reader's own settings, because its own speed, pitch, volume and voice cannot be read or changed from a PC.
+    Android also takes its permissions away then, so they are given again. Returns (worked, sentence).
+    sh must be the way without a record of changes: afterwards the access is as it was, so there is nothing to take back."""
+    tell = report or (lambda text: None)
+    name, app = reader_name(package), Reader(sh, package)
+    services = screenreader.enabled_services(sh)
+    if not app.refresh() or not services:
+        return False, f"{name} is not on. What you can do: press F9 to turn a screen reader on, then try again."
+    granted, ops, listeners = set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
+    r = sh(f"pm clear {sh_quote(package)}")
+    if looks_failed(r.code, r.out) or "Success" not in r.out:
+        rescue.restart_services(sh, services)
+        return False, f"The settings of {name} were not reset. {r.why}"
+    tell(f"The settings of {name} are as they were when it was new.")
+    app.refresh()
+    for permission in sorted(granted - app.granted):
+        sh(f"pm grant {sh_quote(package)} {permission}")
+    for op, mode in ops.items():
+        if mode != "default" and app.ops.get(op) != mode:
+            sh(f"appops set {sh_quote(package)} {op} {mode}")
+    for power in POWERS:
+        if power.key in listeners and not app.state(power):
+            app.change(power, True)
+    rescue.restart_services(sh, services)
+    component = next(s for s in services if s.startswith(package + "/")) if any(s.startswith(package + "/") for s in services) else services[0]
+    for attempt in range(6):
+        if is_running(sh, component):
+            rescue.make_it_speak(sh)
+            return True, f"{name} is on again with its first settings. It has the access it had before."
+        if attempt == 2:
+            rescue.restart_services(sh, services)
+        time.sleep(WAIT)
+    return False, f"The settings were reset, but {name} did not start again. {why_not(sh, component)} You can also press F9."
+
+
 def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None, full: bool = False, hidden: bool = False) -> Outcome:
     """reader and engine are package names; an empty name leaves that part as it is.
     full: also give a speech engine everything it asks for, and let a screen reader that is on already start again with its
