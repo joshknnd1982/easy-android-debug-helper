@@ -2,7 +2,7 @@
 
 - Written: 2026-12-26, by Claude Code (Opus 5.6)
 - Project: Easy Android Debug Helper, `C:\Users\<you>\OneDrive\dev\androidhelper`, https://github.com/joshknnd1982/easy-android-debug-helper
-- Status: version 1.0.0 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.0.0 (made from commit a7c147a)
+- Status: version 1.0.1 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.0.1 (made from commit f891c24)
 
 ## Where we are
 
@@ -13,13 +13,15 @@ The program is finished as `claude.md` asks (r1 to r8), with what the owner adde
 - 30 pages, 538 commands, 1569 permissions, 62 kinds of access for screen readers.
 - Speech rescue (F9), setup of new screen readers and speech engines (F8), sideloading of files, bundles and folders.
 - Tests on GitHub for x64, x86 and ARM64, with real key presses, and an install, update and uninstall check.
-- Public repository with issues on, and the full release 1.0.0. The published installer was downloaded again and its checksum compared, and it was installed, used, updated and removed on the owner's PC.
+- Version 1.0.1: when the setup of a new screen reader fails, is stopped, or the device does not speak, the volume key shortcut goes back to the old screen reader. The question and the read me say that the new app keeps its permissions.
+- Public repository with issues on, and the full releases 1.0.0 and 1.0.1. The published installer was downloaded again and its checksum compared, and it was installed, used, updated and removed on the owner's PC.
 
 ## Run for this version
 
-- `python tests/run_all.py`: 80 tests, all passed, on x64, x86 and ARM64.
+- `python tests/run_all.py`: 90 tests, all passed, on x64, x86 and ARM64.
 - `python release/check_install.py SETUP.exe --tools`: 21 checks, all passed, on Windows 11, Windows Server 2022, Windows Server 2025 and Windows 11 on ARM.
-- 25 real key presses on GitHub's machines, all passed. A 40 second run without pause: no crash.
+- An update from the released 1.0.0 to 1.0.1 on the owner's PC: worked, then removed.
+- 25 real key presses on GitHub's machines, all passed. A 40 second run without pause, done for 1.0.0: no crash.
 
 ## Not done, not tested
 
