@@ -44,6 +44,7 @@ class ScreenPage(BasePage):
 
     def device_changed(self):
         self.screen = screen.Screen()
+        self.code.SetValue("")
         self.fill()
 
     def refresh(self):

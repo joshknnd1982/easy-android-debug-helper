@@ -166,8 +166,9 @@ def test_pages_forget_a_device_that_is_gone(window):  # noqa: F811
         page.on_run()
         finish(window)
         assert page.list.GetCount() > 3
+    pages[0].code.SetValue("4711")
     window.set_devices([], {"names": [], "debugging": False})
-    assert [page.list.GetCount() for page in pages] == [1, 1, 1]
+    assert pages[0].code.GetValue() == "" and [page.list.GetCount() for page in pages] == [1, 1, 1]
     for page in pages:
         page.refresh()
         page.on_run()
