@@ -8,7 +8,8 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
-from .adb import explain, sh_quote
+from . import errors
+from .adb import sh_quote
 
 FILE = "/data/local/tmp/eadh_screen.xml"
 # --compressed leaves out what app makers marked as decoration, which is also what a screen reader gets. The first rm is
@@ -168,16 +169,16 @@ def parse(text: str) -> Screen:
     start = re.search(r"<\?xml|<hierarchy", text)
     if not start:
         if "null root node" in text:
-            return Screen(problem="Android shows nothing that can be read now. The screen may be off. Press Wake the screen, then read it again.")
+            return Screen(problem="Android shows nothing that can be read now. The screen may be off. What you can do: press Wake the screen, then read it again.")
         if "idle state" in text:
-            return Screen(problem="Something on the screen moves all the time, for example a video or an animation. Stop it, or press Back or Home, then read the screen again.")
+            return Screen(problem="Something on the screen moves all the time, for example a video or an animation. What you can do: stop it, or press Back or Home, then read the screen again.")
         if re.search(r"uiautomator.*(not found|inaccessible)", text):
-            return Screen(problem="This device has no program that can read its screen.")
-        return Screen(problem=explain(text) or "The device did not give its screen. " + text.strip()[:200])
+            return Screen(problem="This device has no program that can read its screen. What you can do: use the screen reader on the device, or press buttons with the page Buttons, touch and typing.")
+        return Screen(problem="The device did not give its screen. " + errors.tell(text))
     try:
         root = ET.fromstring(re.sub(r"&#(?:x[0-9a-fA-F]+|\d+);|[\x00-\x08\x0b\x0c\x0e-\x1f]", _safe, text[start.start():]).strip())
     except ET.ParseError:
-        return Screen(problem="The device's answer was cut off. Read the screen again.")
+        return Screen(problem="The device's answer was cut off. What you can do: read the screen again. If it goes on, press F5 and check the cable.")
     screen, apps = Screen(), {}
     edges = [_box(n.get("bounds")) for n in root.iter("node")]
     screen.size = (max((b[2] for b in edges), default=0), max((b[3] for b in edges), default=0))

@@ -12,7 +12,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import APP_ID, VERSION, log, paths
+from . import APP_ID, VERSION, errors, log, paths
 
 BASE = "https://dl.google.com/android/repository/"
 FEED = BASE + "repository2-3.xml"
@@ -46,7 +46,7 @@ def pick_package(xml: str) -> dict:
                 best = {"version": version, "url": BASE + url.group(1), "size": int(size.group(1)),
                         "algorithm": (sha.group(1) or "sha1").replace("-", ""), "checksum": sha.group(2).lower()}
     if not best:
-        raise InstallError("Google's list has no stable Windows package.")
+        raise InstallError("Google's list has no stable Windows package. What you can do: try again later, or download Platform Tools from developer.android.com and use the button Choose tools folder.")
     return best
 
 
@@ -78,7 +78,7 @@ def install(progress=None, stop=None) -> str:
                     got += len(block)
                     say(min(90, got * 90 // package["size"]), f"Downloading platform tools {name}")
             if got != package["size"] or digest.hexdigest() != package["checksum"]:
-                raise InstallError("The download is damaged: it does not match Google's checksum. Nothing was changed.")
+                raise InstallError("The download is damaged: it does not match Google's checksum. Nothing was changed. What you can do: try again. If it goes on, use another internet connection.")
             say(92, "Unpacking")
             unpack(archive, Path(temp) / "new")
             new = Path(temp) / "new" / "platform-tools"
@@ -90,7 +90,7 @@ def install(progress=None, stop=None) -> str:
         raise
     except (OSError, zipfile.BadZipFile, ValueError) as e:
         log.error("platform tools were not installed")
-        raise InstallError(f"The installation failed: {e}. Check the internet connection and try again.") from e
+        raise InstallError("The tools were not installed. " + errors.of_exception(e)) from e
 
 
 def unpack(archive: Path, folder: Path) -> None:
@@ -98,11 +98,11 @@ def unpack(archive: Path, folder: Path) -> None:
     with zipfile.ZipFile(archive) as z:
         for item in z.namelist():
             if not (root / item).resolve().is_relative_to(root):
-                raise InstallError("The archive holds an unsafe path. Nothing was changed.")
+                raise InstallError("The download holds an unsafe path. Nothing was changed. What you can do: try again with another internet connection.")
         z.extractall(root)
     missing = [n for n in NEEDED if not (root / "platform-tools" / n).is_file()]
     if missing:
-        raise InstallError("The archive is not complete. Nothing was changed.")
+        raise InstallError("The download is not complete. Nothing was changed. What you can do: try again.")
 
 
 def replace_folder(new: Path, target: Path) -> None:

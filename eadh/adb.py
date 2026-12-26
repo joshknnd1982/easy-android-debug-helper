@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import log, paths
+from . import errors, log, paths
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PLATFORM_TOOLS = ("adb", "fastboot", "etc1tool", "hprof-conv", "sqlite3", "mke2fs", "make_f2fs")
@@ -21,10 +21,21 @@ class Result:
     code: int
     out: str
     argv: list = field(default_factory=list)
+    words: str = ""             # set when the reason is already known in plain words
 
     @property
     def ok(self) -> bool:
         return not looks_failed(self.code, self.out)
+
+    @property
+    def why(self) -> str:
+        """What went wrong in plain English, and what a person can do about it. Never empty."""
+        return self.words or errors.of(self)
+
+    @property
+    def why_private(self) -> str:
+        """The same without repeating the tool's own words, for a command that holds something personal."""
+        return self.words or errors.of(self, quote=False)
 
 
 @dataclass
@@ -265,7 +276,7 @@ class Adb:
                                     creationflags=NO_WINDOW, env=self.env(), cwd=tempfile.gettempdir())
         except OSError as e:
             log.error(f"could not start {argv[0]}")
-            return Result(-1, f"error: could not start {os.path.basename(argv[0])}: {e}", argv)
+            return Result(-1, f"error: could not start {os.path.basename(argv[0])}: {e}", argv, errors.of_exception(e))
         chunks, done = [], threading.Event()
 
         def watch():
@@ -305,7 +316,7 @@ class Adb:
         try:
             return self.stream(self.argv(args, serial, tool), None, None, timeout, private)
         except FileNotFoundError:
-            return Result(-1, f"error: {tool} is not installed on this PC.")
+            return Result(-1, f"error: {tool} is not installed on this PC.", [], errors.not_installed(tool))
 
     def shell(self, command: str, serial: str = "", timeout: float = 60, private: str = "") -> Result:
         return self.run(["shell", command], serial, timeout=timeout, private=private)
@@ -335,33 +346,3 @@ def parse_devices(text: str) -> list:
         devices.append(Device(m.group(1).strip(), m.group(2), info.get("model", ""), info.get("product", ""),
                               info.get("transport_id", "")))
     return devices
-
-
-# ----- errors in plain words ---------------------------------------------------------------------------------------
-
-EXPLAIN = [
-    (r"device unauthorized|unauthorized\.", "The device has not allowed this computer yet. Unlock it. It asks Allow USB debugging. With a screen reader, swipe right to Always allow from this computer and double tap, then swipe right to Allow and double tap. On a TV, use the arrow buttons and OK."),
-    (r"no devices/emulators found|device '.*' not found|device not found|no devices found", "No device is connected. The Device and setup page has the steps for turning on developer mode and debugging."),
-    (r"more than one device", "More than one device is connected. Choose one in the Device list at the top of the window."),
-    (r"device offline|device still authorizing", "The device is connected but not answering. Unplug it, plug it in again and unlock it."),
-    (r"has not requested permission|not a changeable permission type", "Android refused because the app itself does not ask for this permission, or the permission is reserved for the system. No PC command can change that."),
-    (r"GRANT_RUNTIME_PERMISSIONS|WRITE_SECURE_SETTINGS.*requires|INJECT_EVENTS", "This phone's maker blocks this until one more switch is on. In Developer options, Xiaomi: turn on USB debugging (Security settings). Oppo, Realme and OnePlus: turn on Disable permission monitoring. Then unplug and plug in again."),
-    (r"SecurityException|Security exception|Permission denial|Permission Denial", "Android refused: adb does not have the right to do this on this device. Some commands need a rooted device or a device owner app."),
-    (r"Can't find service|No shell command implementation|inaccessible or not found|Unknown command|Unknown option", "This device's Android version does not have this command."),
-    (r"adbd cannot run as root in production builds", "This only works on special developer builds of Android, not on normal phones."),
-    (r"failed to authenticate|protocol fault|Wrong password or connection was dropped", "Pairing failed. The code and the pairing address change every time. On the device open Pair device with pairing code again, leave it open, and type the new code. Find devices on the network fills in the new address."),
-    (r"cannot connect to|failed to connect to|10060|10061", "The device did not answer at that address. Check that both are on the same Wi-Fi network and that wireless debugging is on. The port number changes, so read it again on the device."),
-    (r"insufficient permissions for device|no permissions", "Windows has a driver problem with this device. Install the phone maker's USB driver, then plug the device in again."),
-    (r"Read-only file system", "That part of the device cannot be written to."),
-    (r"No such file or directory|remote object .* does not exist", "That file or folder does not exist on the device."),
-    (r"Permission denied", "The device does not let adb open that file or folder."),
-    (r"waiting for (?:any )?device", "Fastboot is waiting for a device in bootloader mode. If one is connected, its USB driver may be missing."),
-]
-
-
-def explain(text: str) -> str:
-    """One plain sentence for a known error, or an empty string."""
-    for pattern, words in EXPLAIN:
-        if re.search(pattern, text, re.I):
-            return words
-    return ""

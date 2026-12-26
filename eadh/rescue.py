@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import screenreader
-from .adb import explain, looks_failed, sh_quote
+from .adb import looks_failed, sh_quote
 
 GOOGLE = "com.google.android.tts"
 ENGINE_NAMES = {
@@ -26,6 +26,8 @@ SETTINGS = ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_d
             "enabled_accessibility_services", "accessibility_enabled")
 SHORTCUT = ("accessibility_shortcut_target_service", "accessibility_shortcut_on_lock_screen")      # holding both volume keys
 STREAMS = ((10, "accessibility"), (3, "media"))
+NOT_KEPT = ("The device did not keep the new speech engine. What you can do: open the engine's own app once on the device, let it finish its setup or download a voice, "
+            "then try again. Or choose another engine on the Speech rescue page.")
 
 
 @dataclass
@@ -176,7 +178,7 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
 
     first = sh("settings get secure tts_default_synth")
     if looks_failed(first.code, first.out):
-        step(False, explain(first.out) or "The device did not answer: " + first.out.strip()[:200])
+        step(False, first.why)
         return result
     result.undo = read_settings(sh)
     broken = current_engine(sh)
@@ -189,7 +191,7 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
     engine = engine or choose(found, broken)
     if not engine:
         sh("settings delete secure tts_default_synth")
-        step(False, "No speech engine was found on this device. Install one from the Sideload apps page, "
+        step(False, "No speech engine was found on this device. What you can do: install one from the Sideload apps page, "
                     "for example an eSpeak NG or RHVoice APK file, then run the rescue again.")
         return result
     info = next((e for e in found if e.package == engine), Engine(engine))
@@ -204,10 +206,10 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
 
     r = put_setting(sh, "tts_default_synth", engine)
     if looks_failed(r.code, r.out):
-        step(False, "Android refused to change the speech engine. " + explain(r.out))
+        step(False, "Android refused to change the speech engine. " + r.why)
         return result
     if current_engine(sh) != engine:
-        step(False, "The device did not keep the new speech engine.")
+        step(False, NOT_KEPT)
         return result
     result.engine = engine
     step(True, f"The speech engine is now {info.name}.")
@@ -251,14 +253,14 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
             name = screenreader.KNOWN_READERS.get(service.split("/")[0], service.split("/")[0])
             step(True, f"No screen reader was on. {name} was turned on.")
         else:
-            step(False, "No screen reader was on and none was found on the device.")
+            step(False, "No screen reader was on and none was found on the device. What you can do: install one from the Sideload apps page, then press F8.")
 
     now = [screenreader.full_component(s) for s in services]
     if services and not set(now) & set(screenreader.enabled_services(sh)):
         for command in screenreader.service_commands(services):         # one more try, then tell the truth
             sh(command)
         if not set(now) & set(screenreader.enabled_services(sh)):
-            step(False, "The speech engine was changed, but the screen reader did not turn on again.")
+            step(False, "The speech engine was changed, but the screen reader did not turn on again. What you can do: restart the device, or press F8 to set the screen reader up again.")
             return result
     make_it_speak(sh)
     result.ok = True
@@ -280,18 +282,18 @@ def put_shortcut_back(sh, saved: dict) -> list:
         if key in saved:
             r = put_setting(sh, key, saved[key])
             if looks_failed(r.code, r.out):
-                refused.append((key, r.out))
+                refused.append((key, r.why))
     return refused
 
 
 def undo(sh, saved: dict) -> list:
     """Put back everything that was read before a rescue or a setup."""
-    lines = [(False, f"The volume key shortcut could not be put back. {explain(out)}") for _key, out in put_shortcut_back(sh, saved)[:1]]
+    lines = [(False, f"The volume key shortcut could not be put back. {why}") for _key, why in put_shortcut_back(sh, saved)[:1]]
     for key in ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_default_locale"):
         if key in saved:
             r = put_setting(sh, key, saved[key])
             if looks_failed(r.code, r.out):
-                lines.append((False, f"{key} could not be put back. {explain(r.out)}"))
+                lines.append((False, f"{key} could not be put back. {r.why}"))
     for stream, level in (saved.get("volumes") or {}).items():
         found = _volume(sh, int(stream))
         if found:
@@ -313,7 +315,7 @@ def prepare(sh):
     """Get ready for a silent phone while speech still works. Returns (worked, sentence, values to remember)."""
     r = sh("settings put global adb_allowed_connection_time 0")
     if looks_failed(r.code, r.out):
-        return False, "Android refused the change. " + explain(r.out), {}
+        return False, "Android refused the change. " + r.why, {}
     engine = current_engine(sh)
     services = screenreader.enabled_services(sh)
     return True, ("This phone will keep trusting this computer. Normally it forgets after 7 days without a connection. "
@@ -324,4 +326,4 @@ def prepare(sh):
 def unprepare(sh):
     r = sh("settings delete global adb_allowed_connection_time")
     ok = not looks_failed(r.code, r.out)
-    return ok, "The phone's normal 7 day limit is back." if ok else "Android refused the change. " + explain(r.out)
+    return ok, "The phone's normal 7 day limit is back." if ok else "Android refused the change. " + r.why

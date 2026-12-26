@@ -1,6 +1,8 @@
 """What kind of device is connected, in plain words."""
 import re
 
+from . import errors
+
 KINDS = {"tv": "TV or TV box", "watch": "watch", "car": "car", "headset": "headset", "tablet": "tablet", "chromebook": "Chromebook",
          "emulator": "emulator", "phone": "phone", "device": "device"}
 PROPS = {
@@ -51,7 +53,7 @@ def short(info: dict) -> str:
 
 def about(info: dict) -> str:
     if not info:
-        return "The device did not answer."
+        return errors.NO_ANSWER
     lines = [("Device", short(info).split(",")[0]), ("Kind", KINDS[info["kind"]]), ("Android version", info.get("android")), ("SDK number", info.get("sdk")),
              ("Fire OS version", info.get("fireos")), ("Security update", info.get("patch")), ("Build", info.get("build")),
              ("Processor types", info.get("abis") or info.get("abi")), ("Language", info.get("language"))]

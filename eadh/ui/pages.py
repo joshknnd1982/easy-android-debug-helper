@@ -8,8 +8,8 @@ import webbrowser
 
 import wx
 
-from .. import changes, device, log, permissions, rescue, setup_help, sideload, speech, tools_install
-from ..adb import Adb, explain, find_platform_tools, looks_failed, sh_quote
+from .. import changes, device, errors, log, permissions, rescue, setup_help, sideload, speech, tools_install
+from ..adb import Adb, find_platform_tools, looks_failed, sh_quote
 from ..screenreader import (KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
                             is_reader, reader_name, start_shizuku)
 from . import widgets as w
@@ -74,14 +74,15 @@ class DevicePage(BasePage):
         if self.main.ready():
             def work(job):
                 info = device.read_info(job.sh)
-                text = device.about(info)
-                job.report(text)
+                if not info:
+                    return False, errors.NO_ANSWER
+                job.report(device.about(info))
                 for line in device.advice(info):
                     job.report(line)
                 battery = re.search(r"level: (\d+)", job.sh("dumpsys battery").out)
                 if battery:
                     job.report(f"Battery: {battery.group(1)} percent")
-                return bool(info), (device.short(info) or text) + ". Press F6 for details."
+                return True, device.short(info) + ". Press F6 for details."
             self.main.start_job("About this device", work, speak_start=False)
 
     # wireless
@@ -112,7 +113,7 @@ class DevicePage(BasePage):
                 job.report(r.out)
                 if r.ok and "Successfully paired" in r.out:
                     return True, "Paired. Now type the connection address from the Wireless debugging screen and press Connect. Its port is not the pairing port."
-                return False, "Pairing failed. " + (explain(r.out) or r.out.strip()[-200:])
+                return False, "Not paired. " + r.why
 
             def done(ok):
                 if ok:
@@ -134,7 +135,7 @@ class DevicePage(BasePage):
                 job.report(r.out)
                 if re.search(r"^(already )?connected to", r.out.strip()):
                     return True, f"Connected to {address}. If the device asks, choose Always allow from this computer."
-                return False, "Not connected. " + (explain(r.out) or r.out.strip()[-200:])
+                return False, "Not connected. " + r.why
             self.main.start_job("Connecting", work, lambda ok: self.main.wake.set())
 
     def find(self):
@@ -166,17 +167,17 @@ class DevicePage(BasePage):
             wlan = re.search(r"inet (\d[\d.]+)/\d+[^\n]*\bwlan\d", route) or re.search(r"inet (\d[\d.]+)/\d+[^\n]*\beth\d", route)
             address = wlan.group(1) if wlan else (found[0] if found else "")
             if not address:
-                return False, "The device has no Wi-Fi address. Connect it to Wi-Fi first."
+                return False, "The device has no Wi-Fi address. What you can do: connect it to the same Wi-Fi network as this PC, then try again."
             r = self.main.adb.run(["tcpip", "5555"], job.serial, timeout=30)
             job.report(r.out)
             if not r.ok:
-                return False, "Failed. " + (explain(r.out) or r.out.strip()[-200:])
+                return False, "Failed. " + r.why
             job.stop.wait(3)
             r = self.main.adb.run(["connect", f"{address}:5555"], timeout=30)
             job.report(r.out)
             if "connected to" in r.out:
                 return True, f"Connected over Wi-Fi to {address}:5555. You can unplug the cable. This lasts until the device restarts."
-            return False, "Wi-Fi debugging is on, but the connection failed. " + (explain(r.out) or r.out.strip()[-200:])
+            return False, "Wi-Fi debugging is on, but the connection failed. " + r.why
         self.main.start_job("Switching to Wi-Fi", work, lambda ok: self.main.wake.set())
 
     def disconnect(self):
@@ -230,7 +231,7 @@ class DevicePage(BasePage):
                 self.main.wake.set()
                 self.main.say("The tools folder is set")
                 return
-        self.main.tell("There is no adb.exe in that folder.")
+        self.main.tell("There is no adb.exe in that folder. What you can do: choose the folder platform-tools itself, or press the button Install or update Android tools.")
 
 
 # ----- Speech rescue -----------------------------------------------------------------------------------------------
@@ -486,30 +487,28 @@ class ReaderPage(BasePage):
         def work(job):
             packages = sorted({s.split("/")[0] for s in accessibility_services(job.sh) if is_reader(s)})
             if not packages:
-                return False, "No screen reader was found on the device."
+                return False, "No screen reader was found on the device. What you can do: install one on the Sideload apps page first."
             return self.give(job, packages, False)
         self.main.start_job("Turn on everything for all screen readers", work, lambda ok: self.load())
 
     @staticmethod
     def give(job, packages, switch):
-        good = bad = 0
+        good, bad, refused = 0, 0, []
         for package in packages:
             if job.stop.is_set():
                 break
             job.report(f"{reader_name(package)}, {package}")
             reader = Reader(job.sh, package)
             if not reader.refresh():
-                job.report("The device gave no information about this app.")
+                job.report("The device gave no information about this app. " + errors.tell("package not found"))
                 bad += 1
                 continue
             results = reader.turn_on_everything(job.report, job.stop, switch)
             good, bad = good + sum(ok for ok, _t in results), bad + sum(not ok for ok, _t in results)
-            blocked = next((t for ok, t in results if not ok and "Developer options" in t), "")
-            if blocked:
-                job.report(blocked)
+            refused += [t for ok, t in results if not ok]
         words = f"{good} turned on."
         if bad:
-            words += f" {bad} refused by this device. The command output has the reasons."
+            words += f" {bad} refused by this device. " + (f"Most often: {errors.main_reason(refused)}" if refused else "The command output has the reasons.")
         return good > 0, words
 
     def other(self):
@@ -622,7 +621,7 @@ class PermissionPage(BasePage):
             def show(found):
                 name = permissions.title(p["name"])
                 if not found:
-                    self.main.tell(f"No app on this device has the permission {name} now." if found is not None else "The device gave no answer.")
+                    self.main.tell(f"No app on this device has the permission {name} now." if found is not None else errors.NO_ANSWER)
                     return
                 package = w.pick(self, f"Apps with the permission {name}", [(n, self.app_name(n)) for n in found], self.main.say, list_label=f"{len(found)} apps. OK chooses one for this page")
                 if package:
@@ -659,7 +658,7 @@ class PermissionPage(BasePage):
 
         def show(r):
             if not r:
-                self.main.tell("The device has no app with this name.")
+                self.main.tell(errors.tell("package not found"))
                 return
             self.reader = r
             self.add_group("asked", "Permissions the chosen app asks for")
@@ -699,7 +698,7 @@ class PermissionPage(BasePage):
 
     def apply(self, title, chosen, package, on):
         def work(job):
-            good, bad, reason = 0, 0, ""
+            good, bad, reason, refused = 0, 0, "", []
             for p in chosen:
                 if job.stop.is_set():
                     break
@@ -710,11 +709,12 @@ class PermissionPage(BasePage):
                     job.report(f"{permissions.title(p['name'])}: " + ("granted" if on else "revoked"))
                 else:
                     bad += 1
-                    reason = explain(failed[0].out) or failed[0].out.strip()[:200]
-                    job.report(f"{permissions.title(p['name'])}: refused. {reason}")
+                    reason = failed[0].why
+                    refused.append(f"{permissions.title(p['name'])}: refused. {reason}")
+                    job.report(refused[-1])
             if len(chosen) == 1:
                 return good == 1, (f"{permissions.title(chosen[0]['name'])} is " + ("granted." if on else "revoked.")) if good else "Refused. " + reason
-            return good > 0, f"{good} granted, {bad} refused."
+            return good > 0, f"{good} granted, {bad} refused." + (f" Most often: {errors.main_reason(refused)}" if bad else "")
         self.main.start_job(title, work, lambda ok: self.reader and self.read_app(False), speak_start=len(chosen) > 1)
 
     def change(self, on):
@@ -846,11 +846,11 @@ class SideloadPage(BasePage):
                     job.recorder.installed(one.package)
                 wx.CallAfter(self.fill)
                 if not ok and not job.stop.is_set():
-                    wx.CallAfter(main.say, f"{one.title} {one.message}")
+                    wx.CallAfter(main.say, f"{one.title} {errors.what(one.message)}")
             failed = [j.title for j in jobs if j.status == "failed"]
             words = sideload.summary(jobs)
             if failed:
-                words += " Press F6 for the reasons."
+                words += " Press F6 for each reason."
             return not failed, words
 
         def done(_ok):
@@ -1073,7 +1073,7 @@ class AnyPage(BasePage):
         def show(r):
             found = sorted(set(re.findall(item[2], r.out, re.M))) if r else []
             if not found:
-                self.main.tell("This device gave no list.")
+                self.main.tell("This device gave no list. " + (r.why if r and not r.ok else errors.NO_ANSWER if not r else errors.tell("Unknown command")))
                 return
             self.read = item
             w.set_items(self.names, found)
@@ -1116,4 +1116,4 @@ class AnyPage(BasePage):
             subprocess.Popen(argv, creationflags=subprocess.CREATE_NEW_CONSOLE, env=self.main.adb.env(), cwd=tempfile.gettempdir())
             self.main.say("A new window with the device's shell opens. Type exit to close it.")
         except OSError as e:
-            self.main.tell(f"The window could not be opened. {e.strerror}.")
+            self.main.tell(f"The window could not be opened. {errors.of_exception(e)}")

@@ -17,8 +17,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import log, newreader, paths, permissions, rescue, screenreader
-from .adb import explain, looks_failed, sh_quote
+from . import errors, log, newreader, paths, permissions, rescue, screenreader
+from .adb import looks_failed, sh_quote
 from .screenreader import POWERS, full_component, is_helper, reader_name, split_services
 
 SERVICES = "enabled_accessibility_services"
@@ -516,7 +516,7 @@ def take_back(sh, book: Book, items: dict, keys=None, keep_speech: bool = False,
     try:
         return _take_back(sh, book, items, keys, keep_speech, remove_apps, report or (lambda text: None), stop, wireless)
     except Silent:
-        return Outcome(False, "The device does not answer. Nothing is forgotten: connect it again and repeat this. If it is silent, press F9 then.")
+        return Outcome(False, "The device does not answer. Nothing is forgotten. What you can do: connect it again, unlock it, press F5 and repeat this. If it is silent, press F9 then.")
 
 
 def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop, wireless) -> Outcome:
@@ -542,7 +542,7 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop, wire
                 stay.add(key)
             r = sh(back_commands(key, was, found[key][1])[0])
             if looks_failed(r.code, r.out):
-                tell(f"{SETTING_NAMES[key[3]]}: not changed. {explain(r.out) or r.out.strip()[:200]}")
+                tell(f"{SETTING_NAMES[key[3]]}: not changed. {r.why}")
         switched = {k[3] for k in speech_keys} & {"tts_default_synth", SERVICES, "accessibility_enabled"}
         if switched and speech.services:
             rescue.restart_services(sh, speech.services)
@@ -587,7 +587,7 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop, wire
         for command in back_commands(key, was, now):
             r = sh(command)
             if looks_failed(r.code, r.out):
-                reasons[key] = explain(r.out) or r.out.strip()[:200] or "Android gave no reason."
+                reasons[key] = r.why
         restart = restart or row.app in speech.packages
         tell(f"{name}: " + ("not changed. " + reasons[key] if key in reasons else "as before."))
 
@@ -622,7 +622,7 @@ def reset_app(sh, book: Book, items: dict, package: str, report=None, stop=None)
     tell = report or (lambda text: None)
     app = screenreader.Reader(sh, package)
     if not app.refresh():
-        return Outcome(False, "The device has no app with this name.")
+        return Outcome(False, errors.tell("package not found"))
     known, speech, commands = permissions.by_name(), speech_now(sh), []
     mine = package in speech.packages
     for name in sorted(app.granted):
@@ -644,7 +644,7 @@ def reset_app(sh, book: Book, items: dict, package: str, report=None, stop=None)
         ok = not looks_failed(r.code, r.out)
         good, bad = good + ok, bad + (not ok and counts)
         if ok or counts:
-            tell(f"{title}: " + ("taken away." if ok else "not changed. " + (explain(r.out) or r.out.strip()[:160])))
+            tell(f"{title}: " + ("taken away." if ok else "not changed. " + r.why))
     for key in [k for k in items if k[0] in ACCESS and package in (k[1].split("/")[0], k[2] if len(k) > 2 else "", items[k]["name"])]:
         del items[key]
     book.save()

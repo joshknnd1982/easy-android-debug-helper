@@ -9,8 +9,8 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from . import newreader, rescue, screenreader
-from .adb import explain, looks_failed, sh_quote
+from . import errors, newreader, rescue, screenreader
+from .adb import looks_failed, sh_quote
 from .screenreader import full_component, is_reader, reader_name, split_services
 
 PROBLEM, TIP, FINE = "problem", "tip", "fine"
@@ -237,7 +237,7 @@ def repair(sh, findings: list, report=None, stop=None):
         else:
             good += 1
         if report:
-            report(f"{f.title}: " + (f"not changed. {explain(failed.out) or failed.out.strip()[:200]}" if failed else f"done. {f.fix_words}"))
+            report(f"{f.title}: " + (f"not changed. {failed.why}" if failed else f"done. {f.fix_words}"))
     if len(findings) == 1:
         return not bad, "This device refused the change." if bad else f"Done. {findings[0].fix_words}"
     return not bad, f"{good} fixed." + (f" {len(bad)} refused by the device: {', '.join(bad)}." if bad else "")
@@ -290,7 +290,7 @@ def restore(sh, values: dict, report=None, stop=None):
     """Put settings from a file on this device. Speech comes last, and only with apps that are here. Returns (worked, sentence, speech was changed)."""
     tell = report or (lambda _t: None)
     if "still here" not in sh("echo still here").out:
-        return False, "The device did not answer.", False
+        return False, errors.NO_ANSWER, False
     values, refused, missing, done = dict(values), 0, [], 0
     here = set(screenreader.accessibility_services(sh))
     on = screenreader.enabled_services(sh)
@@ -322,7 +322,7 @@ def restore(sh, values: dict, report=None, stop=None):
             sh(_put("secure", "accessibility_enabled", 1))
         if looks_failed(r.code, r.out):
             refused += 1
-            tell(f"{key[1]}: refused. {explain(r.out)}")
+            tell(f"{key[1]}: refused. {r.why}")
         else:
             done += 1
             changed = changed or key in speech

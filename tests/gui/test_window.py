@@ -413,8 +413,8 @@ def test_sideload_page(window, tmp_path):
     assert pump(lambda: len(page.jobs) == 3, 5)
     page.on_run()
     finish(window)
-    assert speech.spoken[-1] == "2 of 3 installed. 1 failed. Press F6 for the reasons."
-    assert any("Uninstall it first" in s for s in page.list.GetStrings())
+    assert speech.spoken[-1].startswith("2 of 3 installed. 1 failed. The same app from another maker") and speech.spoken[-1].endswith("Press F6 for each reason.")
+    assert any("Uninstall the installed one first" in s for s in page.list.GetStrings())
     page.list.SetFocus()
     page.remove()
     assert len(page.jobs) == 2 and "removed from the list" in speech.spoken[-1]
@@ -710,3 +710,60 @@ def test_a_window_may_close_while_its_timer_waits(app):
         count = len(spoken)
         pump(seconds=0.03)
         assert count and len(spoken) == count
+
+
+def test_errors_are_told_in_plain_words_with_a_workaround(window, monkeypatch):
+    """A known error, an unknown one, one without words, a search that finds nothing, a tool that waits, and a problem of the program."""
+    page = window.any_page
+    window.show_page(len(window.pages) - 1)
+
+    def run(line):
+        page.line.SetValue(line)
+        page.on_run()
+        finish(window)
+        return speech.spoken[-1]
+    assert "Android version does not have this command. What you can do: " in run("fail")
+    rows = window.output.GetValue().splitlines()
+    assert any(s.startswith("Failed. This device") for s in rows) and any(s.startswith("What you can do: If you typed") for s in rows)
+    words = run("odd")
+    assert words.startswith("Failed. The device said: the frobnicator is stuck.") and "What you can do: " in words and "Save problem report" in words
+    assert "gave no reason, only the error number 1. What you can do: " in run("nothing")
+    assert run("nothing | grep word") == "Nothing was found."
+
+    real = window.adb.stream
+
+    def waits(argv, on_text, stop=None, timeout=None, private=""):
+        on_text("< waiting for any device >\n")
+        return real([argv[0], "shell", "forever"], None, stop)
+    monkeypatch.setattr(window.adb, "stream", waits)
+    page.line.SetValue("adb wait-for-device")
+    page.on_run()
+    assert pump(lambda: any("Press Escape to stop" in s for s in speech.spoken), 3) and window.job
+    press(window, wx.WXK_ESCAPE)
+    finish(window)
+
+    def breaks(*_a, **_k):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(window.adb, "stream", breaks)
+    assert "Windows did not allow it. What you can do: " in run("fail")
+    monkeypatch.setattr(window.adb, "exe", lambda tool="adb": "")
+    page.line.SetValue("aapt2 dump x")
+    page.on_run()
+    assert "aapt2 is not installed on this PC. What you can do: " in window.told[-1]
+
+
+def test_connection_errors_and_lost_devices_have_a_workaround(window):
+    page = window.pages[0]
+    window.show_page(0)
+    page.address.SetValue("192.168.1.9:1")
+    page.connect()
+    finish(window)
+    assert speech.spoken[-1].startswith("Not connected. The device did not answer at that address. What you can do: ")
+    page.pair_address.SetValue("192.168.1.9:37000")
+    page.pair_code.SetValue("000000")
+    page.pair()
+    finish(window)
+    assert "What you can do: On the device, open Pair device with pairing code again" in speech.spoken[-1]
+    window.phone.state = "offline"
+    window.set_devices(window.adb.devices(), {"names": [], "debugging": False})
+    assert "not answering. What you can do: " in window.status.GetValue().replace("\n", " ")

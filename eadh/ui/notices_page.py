@@ -53,7 +53,7 @@ class NoticesPage(BasePage):
             r = job.private(notices.READ, "read the device's notifications")
             job.result = None if r.code or "Permission Denial" in r.out[:500] or "otification" not in r.out else notices.parse(r.out)
             if job.result is None:
-                return False, "The device did not give its notifications."
+                return False, "The device did not give its notifications. " + r.why_private
             n = len(job.result)
             return True, f"{n} notification{'s' if n != 1 else ''}" if n else "The device has no notifications"
 

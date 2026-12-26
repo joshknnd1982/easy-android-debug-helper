@@ -2,7 +2,7 @@
 import wx
 
 from .. import device, rescue, screen
-from ..adb import explain, looks_failed
+from ..adb import looks_failed
 from ..screenreader import KNOWN_READERS
 from . import widgets as w
 from .base import BasePage
@@ -78,7 +78,7 @@ class ScreenPage(BasePage):
             if command:
                 r = job.private(command, f"{title} on the device's screen")
                 if looks_failed(r.code, r.out):
-                    return False, failed or "The device refused it. " + explain(r.out)
+                    return False, failed or "The device refused it. " + r.why_private
                 if job.stop.wait(0.6):
                     return False, "Stopped."
             job.result = screen.parse(job.private(screen.READ, "read the device's screen").out)
@@ -161,7 +161,7 @@ class ScreenPage(BasePage):
             self.code.SetFocus()
         elif self.main.ready():
             self.code.SetValue("")                       # it is used once and not kept
-            self.act("Unlocking", screen.unlock(code), "The device refused it.")
+            self.act("Unlocking", screen.unlock(code), "The device refused it. What you can do: wake the screen first with the button Wake the screen, then try again. After several wrong codes the device makes you wait.")
 
     def on_enter(self, control):
         if control is self.list:

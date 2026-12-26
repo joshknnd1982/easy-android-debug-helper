@@ -7,8 +7,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import apkinfo, log
-from .adb import explain, looks_failed, sh_quote
+from . import apkinfo, errors, log
+from .adb import looks_failed, sh_quote
 
 BUNDLES = (".apks", ".apkm", ".xapk")
 EXTENSIONS = (".apk",) + BUNDLES
@@ -22,29 +22,6 @@ OPTIONS = [      # key, label, adb flags, on by default
     ("store", "Mark the apps as installed by the Play Store", ["-i", "com.android.vending"], False),
 ]
 
-REASONS = {
-    "INSTALL_FAILED_ALREADY_EXISTS": "The app is already installed.",
-    "INSTALL_FAILED_INVALID_APK": "The file is not a valid app. It may be damaged or only part of an app.",
-    "INSTALL_FAILED_INSUFFICIENT_STORAGE": "There is not enough free space on the device.",
-    "INSTALL_FAILED_UPDATE_INCOMPATIBLE": "The same app from another maker or source is installed. Uninstall it first. That deletes its data.",
-    "INSTALL_FAILED_VERSION_DOWNGRADE": "A newer version is installed. Uninstall it first, or turn on the option for older versions.",
-    "INSTALL_FAILED_OLDER_SDK": "This app needs a newer Android version than the device has.",
-    "INSTALL_FAILED_NO_MATCHING_ABIS": "This app was made for a different kind of processor.",
-    "INSTALL_FAILED_MISSING_SPLIT": "This file is only one part of the app. Add all the parts, or use an .apks, .apkm or .xapk file.",
-    "INSTALL_FAILED_DEPRECATED_SDK_VERSION": "This app is too old for this Android version. Turn on the option for very old apps and try again.",
-    "INSTALL_FAILED_USER_RESTRICTED": "The phone blocked it. If the phone asks a question, swipe right to Install and double tap; Xiaomi gives only about ten seconds. Then try again. On Xiaomi, turn on Install via USB in Developer options.",
-    "INSTALL_FAILED_VERIFICATION_FAILURE": "The phone's safety check, for example Play Protect, blocked this app.",
-    "INSTALL_FAILED_ABORTED": "The installation was refused or cancelled on the phone.",
-    "INSTALL_FAILED_TEST_ONLY": "This is a test version. Turn on the option for test versions.",
-    "INSTALL_FAILED_CONFLICTING_PROVIDER": "Another installed app uses the same internal name. Uninstall that app first.",
-    "INSTALL_FAILED_DUPLICATE_PERMISSION": "Another installed app already defines one of this app's permissions. Uninstall that app first.",
-    "INSTALL_FAILED_MISSING_SHARED_LIBRARY": "The device lacks a system part that this app needs.",
-    "INSTALL_FAILED_MISSING_FEATURE": "The device lacks hardware that this app needs.",
-    "INSTALL_PARSE_FAILED_NO_CERTIFICATES": "The app file is not signed, so Android will not install it.",
-    "INSTALL_PARSE_FAILED_NOT_APK": "The file is not an app.",
-    "INSTALL_PARSE_FAILED": "Android could not read the app file. It may be damaged or made for another Android version.",
-    "INSTALL_FAILED": "Android refused to install the app.",
-}
 ABI = re.compile(r"(arm64_v8a|armeabi_v7a|armeabi|x86_64|x86|mips64|mips|riscv64)$")
 
 
@@ -86,12 +63,12 @@ def plan(paths: list) -> list:
         seen.add(real)
         name = os.path.basename(path)
         if name.lower().endswith(BUNDLES):
-            jobs.append(Job(name, [path], bundle=True, problem="" if zipfile.is_zipfile(path) else "cannot be used: the file is damaged or encrypted"))
+            jobs.append(Job(name, [path], bundle=True, problem="" if zipfile.is_zipfile(path) else "cannot be used: the file is damaged or encrypted. What you can do: download it again."))
             continue
         try:
             info = apkinfo.read_apk(path)
         except apkinfo.NotAnApk as e:
-            jobs.append(Job(name, [path], problem=f"cannot be used: {e}"))
+            jobs.append(Job(name, [path], problem=f"cannot be used: {e}. What you can do: download it again."))
             continue
         if info.split:
             splits.setdefault((info.package, info.version_code), []).append(path)
@@ -104,7 +81,7 @@ def plan(paths: list) -> list:
             bases[key].files += files
         else:
             jobs.append(Job(os.path.basename(files[0]), files, key[0],
-                            problem="cannot be used: the main file of this app (often base.apk) is missing"))
+                            problem="cannot be used: the main file of this app (often base.apk) is missing. What you can do: add all files of the app together."))
     return jobs
 
 
@@ -120,7 +97,7 @@ def pick_splits(infos: list, abis: list) -> list:
     if by_abi:
         best = next((a.replace("-", "_") for a in abis if a.replace("-", "_") in by_abi), None)
         if best is None and abis:
-            raise ValueError("This app was made for a different kind of processor.")
+            raise ValueError(str(errors.find("INSTALL_FAILED_NO_MATCHING_ABIS")))
         keep += by_abi[best or next(iter(by_abi))]
     return keep
 
@@ -143,7 +120,7 @@ def unpack_bundle(path: str, folder: str, abis: list):
                 shutil.copyfileobj(src, dst, 1 << 20)
             infos.append((target, apkinfo.read_apk(target)))
         if not infos:
-            raise ValueError("There is no app inside this file.")
+            raise ValueError("There is no app inside this file. What you can do: download it again, or choose a file that ends in .apk, .apks, .apkm or .xapk.")
         main = next((i for _p, i in infos if not i.split), infos[0][1])
         infos = [(p, i) for p, i in infos if i.package == main.package]
         extra = []
@@ -157,15 +134,9 @@ def unpack_bundle(path: str, folder: str, abis: list):
 
 
 def reason(output: str) -> str:
-    """A plain sentence for a failed installation."""
+    """Plain words for a failed installation, with what can be done, and Android's own code for a search on the web."""
     m = re.search(r"\b(INSTALL_\w+)", output)
-    if m:
-        code = m.group(1)
-        for key, words in REASONS.items():
-            if code.startswith(key):
-                return f"{words} Android's code: {code}."
-    line = next((s.strip() for s in reversed(output.splitlines()) if s.strip()), "no reason given")
-    return explain(output) or f"Android said: {line[:300]}"
+    return errors.tell(output) + (f" Android's code: {m.group(1)}." if m else "")
 
 
 def install(adb, serial: str, job: Job, flags: list, stop=None) -> bool:
@@ -194,13 +165,13 @@ def install(adb, serial: str, job: Job, flags: list, stop=None) -> bool:
                 adb.shell(f"mkdir -p {sh_quote(folder)}", serial)
                 r = adb.stream(adb.argv(["push", local, f"{folder}/{name}"], serial), None, stop, 3600)
                 if looks_failed(r.code, r.out):
-                    job.status, job.message = "installed", "installed, but its extra data file could not be copied"
+                    job.status, job.message = "installed", "installed, but its extra data file could not be copied. " + r.why
                     return True
             job.status, job.message = "installed", "installed"
             return True
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError, apkinfo.NotAnApk) as e:
         log.error(f"sideload of {job.title} failed")
-        job.status, job.message = "failed", f"failed: {e}"
+        job.status, job.message = "failed", "failed: " + (str(e) if isinstance(e, (ValueError, apkinfo.NotAnApk)) else errors.of_exception(e))
         return False
 
 
@@ -213,4 +184,6 @@ def summary(jobs: list) -> str:
         text += f" {bad} failed."
     if left:
         text += f" {left} not done."
-    return text
+    if bad:                                                 # the reason that comes most often, with what can be done
+        text += " " + (errors.main_reason(j.message or "failed: " + j.problem for j in jobs if j.status == "failed") or "")
+    return text.strip()

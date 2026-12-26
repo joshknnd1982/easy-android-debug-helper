@@ -1,12 +1,13 @@
 """The main window: one multi-page dialog, the device list and the shared command output."""
 import os
+import re
 import threading
 import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
-from ..adb import Adb, Result, explain, find_platform_tools
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
+from ..adb import Adb, Result, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
 from .command_page import CommandPage
@@ -24,10 +25,11 @@ class Job:
     def __init__(self, main, title, serial):
         self.main, self.title, self.serial = main, title, serial
         self.stop, self.result, self.started = threading.Event(), None, time.monotonic()
+        self.once, self.waits = errors.Once(), False
         self.recorder = changes.Recorder(self.raw, main.book_of_changes, serial)
 
     def report(self, text):
-        self.main.write(text if text.endswith("\n") else text + "\n")
+        self.main.write(errors.on_lines(self.once(text)).rstrip("\n") + "\n")
 
     def sh(self, command):
         """Run a device command. What it changes is remembered first, so that it can be taken back."""
@@ -231,6 +233,8 @@ class MainWindow(wx.Dialog):
             return "No Android device is connected. The Device and setup page has the steps."
         if d.state == "unauthorized":
             return f"{d.name} waits for you to allow this computer. {setup_help.ALLOW_SHORT}"
+        if d.state in ("offline", "authorizing", "no permissions"):
+            return f"{d.describe()}. {errors.find('device offline' if d.state == 'offline' else 'device still authorizing' if d.state == 'authorizing' else 'no permissions')}"
         name = device.short(self.info) if d.ready and self.info else ""
         text = f"{name}, ready, {d.serial}." if name else d.describe() + "."
         if len(self.devices) > 1:
@@ -276,7 +280,7 @@ class MainWindow(wx.Dialog):
                 ok, words = work(job)
             except Exception as e:
                 log.error(f"{title} failed")
-                ok, words = False, f"An unexpected problem: {e}. Save a problem report and send it to the maker of this program."
+                ok, words = False, errors.of_exception(e)
             if not self.closing:
                 wx.CallAfter(self.end_job, job, ok, words, done)
         threading.Thread(target=run, daemon=True, name="job").start()
@@ -289,7 +293,7 @@ class MainWindow(wx.Dialog):
         self.flush_timer.Stop()
         if job.stop.is_set():
             ok, words = False, "Stopped."
-        self.write(words + "\n\n")
+        self.write(errors.on_lines(words) + "\n\n")
         self.flush()
         if self.FindFocus() is not self.output:
             self.output.SetInsertionPoint(self.latest)
@@ -307,10 +311,10 @@ class MainWindow(wx.Dialog):
                 self.tell(self.status_text())
                 return
             if tool != "shell" and not self.adb.exe(tool):
-                self.tell(f"{tool} is not installed on this PC. " + ("The Other Android tools page can install it." if tool == "scrcpy" else "It is part of the Android SDK." if tool not in ("adb", "fastboot") else ""))
+                self.tell(errors.not_installed(tool))
                 return
             if tool == "fastboot" and word not in FASTBOOT_FREE and not (self.device and self.device.state == "bootloader"):
-                self.tell("Fastboot commands need a device in the bootloader, and none is chosen. The Restart page has the command Restart to the bootloader.")
+                self.tell("Fastboot commands need a device in the bootloader, and none is chosen. What you can do: use the command Restart to the bootloader (fastboot), on the page Restart, recovery and system updates.")
                 return
             needs = tool in ("shell", "scrcpy") and word != "--version" or tool == "adb" and word.split("-for")[0] + ("-for" if "-for" in word else "") not in NO_DEVICE
             waits = tool == "adb" and word in ("sideload", "reboot", "reconnect", "get-state", "get-devpath", "get-serialno")
@@ -330,19 +334,29 @@ class MainWindow(wx.Dialog):
             if tool == "shell":
                 job.recorder.before(args[0])
             argv = self.adb.argv(["shell", args[0]], job.serial) if tool == "shell" else self.adb.argv(args, job.serial, tool)
-            result = self.adb.stream(argv, self.write, job.stop)
+            result = self.adb.stream(argv, lambda text: self.show_progress(job, text), job.stop)
             outs.append(result.out)
             if not result.ok and not failed and not job.stop.is_set():
                 failed = result
         return self.words_for(failed or Result(0, "".join(outs)), bool(failed))
+
+    def show_progress(self, job, text):
+        """What a command writes while it runs. When it waits for a device, that is said at once, with what can be done."""
+        self.write(text)
+        words = "" if job.waits else errors.waiting(text)
+        if words:
+            job.waits = True
+            self.write("\n" + errors.on_lines(words) + "\n")
+            wx.CallAfter(self.say, words)
 
     @staticmethod
     def words_for(result, failed):
         text = result.out.strip()
         lines = [s for s in text.splitlines() if s.strip()]
         if failed:
-            reason = explain(text) or (lines[-1][:250] if lines else "The device gave no reason.")
-            return False, "Failed. " + reason
+            if not text and result.code == 1 and result.argv and re.search(r"\|\s*grep\b[^|;]*$", str(result.argv[-1])):
+                return True, "Nothing was found."                   # grep ends this way; it is not an error
+            return False, "Failed. " + result.why
         if not lines:
             return True, "Done."
         if len(lines) <= 3 and len(text) <= 250:
@@ -417,7 +431,7 @@ class MainWindow(wx.Dialog):
             self.say("Saved")
         except OSError as e:
             log.error("a file could not be saved")
-            self.tell(f"The file could not be saved. {e.strerror}.")
+            self.tell(f"The file could not be saved. {errors.of_exception(e)}")
 
     def save_report(self):
         path = self.save_dialog("Save a problem report", "android helper problem report.txt", "Text files (*.txt)|*.txt")
@@ -427,7 +441,7 @@ class MainWindow(wx.Dialog):
             log.save_report(path, f"Status: {self.status_text()}\nDevice: {device.about(self.info)}\nTools: {self.adb.folder}\nPages opened: {', '.join(p.title for p in self.pages if p.built)}\n"
                                   f"Last output:\n{self.output.GetValue()[-20000:]}")
         except OSError as e:
-            self.tell(f"The report could not be saved. {e.strerror}.")
+            self.tell(f"The report could not be saved. {errors.of_exception(e)}")
             return
         self.tell(f"The report is saved as {path}\n\nRead it before you send it: it can hold names of your apps and devices. Send it with a description of the problem to\n{ISSUES_URL}")
 
@@ -459,8 +473,8 @@ class MainWindow(wx.Dialog):
             return sorted(line[8:].strip() for line in out.splitlines() if line.startswith("package:"))
 
         def show(loaded):
-            if not loaded:
-                self.tell("The device gave no list of apps.")
+            if not loaded or not loaded["all"]:
+                self.tell("The device gave no list of apps. " + errors.NO_ANSWER)
                 return
             from ..rescue import ENGINE_NAMES
             from ..screenreader import KNOWN_READERS
@@ -600,7 +614,7 @@ class MainWindow(wx.Dialog):
             if self.job:
                 return
             if not found or not (found["readers"] or found["engines"]):
-                self.tell("No screen reader and no speech engine was found on the device. Install one on the Sideload apps page first.")
+                self.tell("No screen reader and no speech engine was found on the device. What you can do: install one on the Sideload apps page first.")
                 return
             answer = self.ask_full(found)
             if answer:
@@ -653,7 +667,7 @@ class MainWindow(wx.Dialog):
             if self.job:
                 return
             if value is None:
-                self.tell("The device did not answer. Look whether it is still connected, then try again.")
+                self.tell(errors.NO_ANSWER)
                 return
             items, found, now, before = value
             if not found:
@@ -726,7 +740,7 @@ class MainWindow(wx.Dialog):
 
         def done(_ok):
             if engine and self.ask(f"Some speech engines need a voice first, which you download in their own app. Open {newreader.engine_name(engine)} on the device now?"):
-                self.start_job("Opening the app", lambda job: (True, "It is open on the device.") if newreader.open_app(job.sh, engine) else (False, "This engine has no app of its own to open."))
+                self.start_job("Opening the app", lambda job: (True, "It is open on the device.") if newreader.open_app(job.sh, engine) else (False, "This engine has no app of its own to open. What you can do: open the device's speech settings on the Speech rescue page, and download a voice there."))
         self.start_job("Putting the former speech back", work, done)
 
     # ----- options, help, keys -------------------------------------------------------------------------------------

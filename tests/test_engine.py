@@ -48,8 +48,8 @@ def test_errors_are_seen_and_explained():
     for text in ("Failure [INSTALL_FAILED]", "java.lang.SecurityException: x", "cmd: Can't find service: foo", "error: closed"):
         assert adb.looks_failed(0, text)
     assert not adb.looks_failed(0, "Success") and adb.looks_failed(1, "")
-    assert "Always allow" in adb.explain("error: device unauthorized.")
-    assert "does not ask" in adb.explain("Package x has not requested permission y")
+    assert "Always allow" in adb.Result(1, "error: device unauthorized.").why
+    assert "does not ask" in adb.Result(255, "Package x has not requested permission y").why
     assert adb.sh_quote("it's") == "'it'\\''s'" and adb.sh_quote("") == "''"
 
 
@@ -101,7 +101,7 @@ def test_rescue_says_why_it_cannot_help():
     for name in ("com.google.android.tts", "com.broken.tts"):
         del phone.packages[name]
     r = rescue.rescue(sh)
-    assert not r.ok and "Install one" in r.summary
+    assert not r.ok and "install one" in r.summary
 
 
 def test_prepare():
@@ -321,9 +321,9 @@ def test_one_many_and_folder(tmp_path):
     phone, a, _sh = connect()
     for j in jobs:
         sideload.install(a, phone.serial, j, [])
-    assert sideload.summary(jobs) == "2 of 4 installed. 2 failed."
+    assert sideload.summary(jobs).startswith("2 of 4 installed. 2 failed. ") and "What you can do: " in sideload.summary(jobs)
     assert ("install-multiple" in [v for v, _f in phone.installed_files])
-    assert any("Uninstall it first" in j.message for j in jobs)
+    assert any("Uninstall the installed one first" in j.message for j in jobs)
     info = apkinfo.read_apk(str(tmp_path / "one.apk"))
     assert info.package == "com.one" and info.permissions == [PERM + "INTERNET"]
 

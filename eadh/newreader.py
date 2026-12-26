@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import rescue, screenreader
-from .adb import explain, looks_failed, sh_quote
+from .adb import looks_failed, sh_quote
 from .screenreader import POWERS, Reader, reader_name
 
 STAY_AWAKE = ("battery", "background", "exempt", "keep")
@@ -61,13 +61,13 @@ def why_not(sh, component: str) -> str:
     short = component if not name.startswith(package) else f"{package}/{name[len(package):]}"
     crashed = re.search(r"Crashed services:\{(.*?)\}\s*$", text, re.M | re.S)
     if crashed and (short in crashed.group(1) or component in crashed.group(1)):
-        return "It crashed while starting. Look for a newer version of the app, or one for your Android version."
+        return "It crashed while starting. What you can do: get a newer version of the app, or one for your Android version."
     if sh("settings get secure advanced_protection_mode").out.strip() == "1":
         return ("Advanced Protection is on. Since Android 17 it blocks accessibility apps that their maker did not mark as an accessibility tool, and a PC cannot change that. "
-                "Turn Advanced Protection off in the device's security settings, or ask the maker of the app to mark it.")
+                "What you can do: turn Advanced Protection off in the device's security settings, or ask the maker of the app to mark it.")
     if sh("dpm list-owners").out.strip() not in ("", "no owners") and "admin" in sh("dpm list-owners").out.lower():
-        return "This device is managed by an organization, which may allow only certain accessibility apps."
-    return "Android accepted the setting but did not start it."
+        return "This device is managed by an organization, which may allow only certain accessibility apps. What you can do: ask the person who manages the device to allow this app."
+    return "Android accepted the setting but did not start it. What you can do: restart the device, open the app once, and try again."
 
 
 def open_app(sh, package: str) -> bool:
@@ -98,13 +98,13 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     words = []
     if hidden:
         r = sh(f"settings put global {HIDDEN_POLICY} 1")
-        tell("Android's hidden functions are " + ("allowed for all apps." if not looks_failed(r.code, r.out) else "not allowed. " + explain(r.out)))
+        tell("Android's hidden functions are " + ("allowed for all apps." if not looks_failed(r.code, r.out) else "not allowed. " + r.why))
 
     if engine:
         name = engine_name(engine)
         app = Reader(sh, engine)
         if not app.refresh():
-            result.summary = f"{name} is not installed on the device."
+            result.summary = f"{name} is not installed on the device. What you can do: install it on the Sideload apps page first."
             return result
         if full and engine != reader:
             tell(name)
@@ -115,8 +115,10 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
                 app.change(power, True)
         if not full or rescue.current_engine(sh) != engine:
             r = rescue.put_setting(sh, "tts_default_synth", engine)
-            if looks_failed(r.code, r.out) or rescue.current_engine(sh) != engine:
-                result.summary = f"Android refused to make {name} the speech engine. {explain(r.out)}"
+            refused = looks_failed(r.code, r.out)
+            if refused or rescue.current_engine(sh) != engine:
+                why = r.why if refused else rescue.NOT_KEPT
+                result.summary = f"Android refused to make {name} the speech engine. {why}"
                 return result
             rescue.put_setting(sh, "tts_default_locale", None)
             result.changed_speech = True
@@ -130,7 +132,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     if reader:
         app = Reader(sh, reader)
         if not app.refresh() or not app.services:
-            result.summary = " ".join(words + [f"{reader_name(reader)} is not on the device, or it has no accessibility service."])
+            result.summary = " ".join(words + [f"{reader_name(reader)} is not on the device, or it has no accessibility service. What you can do: install it on the Sideload apps page first."])
             return result
         running = any(s in app.services and not screenreader.is_helper(s) for s in app.enabled)
         result.changed_speech = result.changed_speech or not running

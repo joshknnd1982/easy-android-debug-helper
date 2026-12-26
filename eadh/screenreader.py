@@ -5,7 +5,7 @@ Everything here is a normal adb command. Each "power" knows how to turn itself o
 import re
 from dataclasses import dataclass
 
-from .adb import explain, looks_failed, sh_quote
+from .adb import looks_failed, sh_quote
 
 A = "android.permission."
 KNOWN_READERS = {
@@ -358,7 +358,7 @@ class Reader:
         for command in self.commands(power, on):
             r = self.sh(command)
             if looks_failed(r.code, r.out):
-                problems.append(explain(r.out) or r.out.strip().splitlines()[0][:200] if r.out.strip() else "Android gave no reason")
+                problems.append(r.why)
             else:
                 done += 1
         if done and problems:
@@ -381,7 +381,7 @@ class Reader:
             if others:
                 text += " " + " and ".join(reader_name(s) for s in others) + " is off, so that two screen readers do not speak at once."
             return True, text
-        return False, "Android did not accept the change of accessibility services."
+        return False, "Android did not accept the change of accessibility services. What you can do: restart the device and try again. On the phone itself, Settings, Accessibility has the same switch."
 
     def turn_on_everything(self, report=None, stop=None, switch=True, only=None) -> list:
         """Every power this app can accept, then every other permission it asks for that a PC may grant.
@@ -416,7 +416,7 @@ class Reader:
             ok = any(not looks_failed(a.code, a.out) for a in answers)
             if not ok and name not in known:
                 continue                    # a phone maker's or another app's own permission that is not a PC matter
-            results.append((ok, f"{permissions.spoken(name).capitalize()}: " + ("granted." if ok else "not granted. " + (explain(r.out) or r.out.strip()[:160]))))
+            results.append((ok, f"{permissions.spoken(name).capitalize()}: " + ("granted." if ok else "not granted. " + r.why)))
             if report:
                 report(results[-1][1])
         return results
@@ -436,7 +436,7 @@ def start_shizuku(sh):
     path = sh(f"pm path {SHIZUKU}").out
     m = re.search(r"package:(\S+)/base\.apk", path)
     if not m:
-        return False, "Shizuku is not installed on this device. Install the Shizuku app first, then try again."
+        return False, "Shizuku is not installed on this device. What you can do: nothing is missing without it, because F7 gives full access without Shizuku. If you want it, install the Shizuku app first, then try again."
     # The manual's script first; newer versions carry the starter inside the app folder.
     script = f"/sdcard/Android/data/{SHIZUKU}/start.sh"
     r = sh(f"if [ -f {script} ]; then sh {script}; else L=$(ls {sh_quote(m.group(1))}/lib/*/libshizuku.so 2>/dev/null | head -n 1); "
@@ -445,11 +445,11 @@ def start_shizuku(sh):
         return True, "Shizuku is running. It stops when the phone restarts, so do this again after a restart."
     if sh("pidof shizuku_server").out.strip():
         return True, "Shizuku is running. It stops when the phone restarts, so do this again after a restart."
-    return False, "Shizuku did not start. On the phone, find Shizuku in the list of all apps and double tap it, wait until it has opened, then try again."
+    return False, "Shizuku did not start. What you can do: on the phone, find Shizuku in the list of all apps and double tap it, wait until it has opened, then try again."
 
 
 def allow_shizuku(sh, package: str):
     r = sh(f"pm grant {sh_quote(package)} {SHIZUKU_PERMISSION}")
     if looks_failed(r.code, r.out):
-        return False, "This app does not ask for Shizuku access, or Shizuku is not installed."
+        return False, "This app does not ask for Shizuku access, or Shizuku is not installed. What you can do: press F7, which gives full access without Shizuku."
     return True, "Shizuku access is granted. If the app still says no access, open Shizuku and allow it under Authorized applications."

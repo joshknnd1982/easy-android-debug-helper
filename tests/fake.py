@@ -231,6 +231,10 @@ class FakePhone:
             return 0, text[5:] + "\n"
         if a[0] == "many":
             return 0, "".join(f"line {i}\n" for i in range(50))
+        if a[0] == "odd":
+            return 1, "Exception occurred while executing 'odd':\ncom.maker.OddException: the frobnicator is stuck\n\tat com.maker.X.y(X.java:1)\n"
+        if a[0] == "nothing":
+            return 1, ""
         if a[0] == "fail":
             return 1, "/system/bin/sh: fail: inaccessible or not found\n"
         return 0, ""
@@ -283,7 +287,7 @@ class FakeAdb(Adb):
             bad = any("bad" in f for f in files)
             code, out = (1, "Performing Streamed Install\nadb.exe: failed to install bad.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n") if bad else (0, "Performing Streamed Install\nSuccess\n")
         elif args[0] == "connect":
-            code, out = 0, f"connected to {args[1]}\n"
+            code, out = (1, f"cannot connect to {args[1]}: No connection could be made because the target machine actively refused it. (10061)\n") if args[1].endswith(":1") else (0, f"connected to {args[1]}\n")
         elif args[0] == "pair":
             code, out = (0, f"Successfully paired to {args[1]} [guid=adb-1]\n") if args[2] == "123456" else (1, "error: protocol fault (couldn't read status message): No error\n")
         else:

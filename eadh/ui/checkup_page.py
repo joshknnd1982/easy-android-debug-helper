@@ -1,7 +1,7 @@
 """The Check-up page: is the device ready for a blind person, and what can this PC put right."""
 import wx
 
-from .. import checkup, device
+from .. import checkup, device, errors
 from . import widgets as w
 from .base import BasePage
 
@@ -56,7 +56,7 @@ class CheckupPage(BasePage):
         def work(job):
             job.result = checkup.run(job.sh, job.stop)
             if job.result is None:
-                return False, "The device did not answer."
+                return False, errors.NO_ANSWER
             for f in job.result:
                 job.report(f.line)
             return True, " ".join(x for x in (say, count(job.result)) if x)
@@ -126,7 +126,7 @@ class CheckupPage(BasePage):
             return
         path, serial, name = self.main.save_dialog("Save the accessibility settings", "accessibility settings.json", "Settings files (*.json)|*.json"), self.main.serial, self.name()
         if path:
-            self.main.background(lambda: checkup.collect(lambda c: self.main.adb.shell(c, serial), name), lambda text: self.main.write_file(path, text) if text else self.main.tell("The device did not answer. Nothing was saved."))
+            self.main.background(lambda: checkup.collect(lambda c: self.main.adb.shell(c, serial), name), lambda text: self.main.write_file(path, text) if text else self.main.tell("Nothing was saved. " + errors.NO_ANSWER))
 
     def open_dialog(self):
         with wx.FileDialog(self, "Choose the settings file", "", "", "Settings files (*.json)|*.json", wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as d:
@@ -142,7 +142,7 @@ class CheckupPage(BasePage):
             with open(path, encoding="utf-8") as f:
                 values = checkup.read_file(f.read(1_000_000))
         except (OSError, ValueError):
-            self.main.tell("This is not a file with accessibility settings from this program, or it cannot be read.")
+            self.main.tell("This is not a file with accessibility settings from this program, or it cannot be read. What you can do: choose the file that the button for saving the settings made.")
             return
         if not values:
             self.main.tell("There are no settings in this file.")

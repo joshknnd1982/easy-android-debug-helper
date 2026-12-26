@@ -2,6 +2,14 @@
 
 What is new in each version, newest first.
 
+## 1.2.0, 2026-12-26
+
+- **New: every error in plain English, with a workaround.** When adb, fastboot, a command on the device, scrcpy or Windows reports an error, you hear what it means and then What you can do. More than 100 kinds of errors are known, among them every reason why Android refuses to install or remove an app. For an error that the program does not know, it repeats what the tool said and gives the steps that help most often. How to test: unplug the phone and press Ctrl+I: you hear that no device is connected and where the steps are. Then connect it, go to the last page, Any command, type nosuchcommand and press Enter. You hear Failed, what it means, and what you can do. Press F6 to read it again: the advice has a line of its own.
+- **New: you hear at once when a command waits for a device.** Before, fastboot waited without a word. How to test: this needs a device in the bootloader whose driver is missing. The program says that Fastboot waits, and that Escape stops it.
+- **Better: long jobs end with the main reason.** When several permissions are refused, you hear the reason that came most often and what to do, and each piece of advice is written only once. How to test: on a phone whose maker blocks this, for example Xiaomi without USB debugging (Security settings), press Turn on everything on the Screen reader access page.
+- **Fixed: a search that finds nothing is no longer called a failure.** You hear Nothing was found. How to test: on the Any command page type getprop | grep nosuchword and press Enter.
+- **Fixed: a wrong hint when a network device has not allowed this PC yet.** The program spoke of a wrong pairing code. Now it says how to allow the PC on the device. How to test: connect over the network to a device that has not allowed this PC, and listen to the answer.
+
 ## 1.1.0, 2026-12-26
 
 - **New: full access with one button, without root and without Shizuku.** F7, Ctrl+Shift+A, or the first button on the Screen reader access page. Your screen reader and your speech engine get every permission and switch that they ask for and that Android accepts from a PC. The ones in use are already chosen. How to test: connect the phone, press F7, and press Give full access now. You hear how many kinds of access each of them has. Then open the Screen reader access page: the items say on.
