@@ -24,6 +24,7 @@ ENGINE_NAMES = {
 }
 SETTINGS = ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_default_locale",
             "enabled_accessibility_services", "accessibility_enabled")
+SHORTCUT = ("accessibility_shortcut_target_service", "accessibility_shortcut_on_lock_screen")      # holding both volume keys
 STREAMS = ((10, "accessibility"), (3, "media"))
 
 
@@ -121,9 +122,9 @@ def _volume(sh, stream: int):
     return None
 
 
-def read_settings(sh) -> dict:
+def read_settings(sh, keys=SETTINGS) -> dict:
     values = {}
-    for key in SETTINGS:
+    for key in keys:
         value = sh(f"settings get secure {key}").out.strip()
         values[key] = None if value == "null" else value
     return values
@@ -268,9 +269,20 @@ def make_it_speak(sh) -> None:
     sh("cmd notification post -t 'Speech test' eadh_speech 'If you can hear this, speech is working.'")
 
 
+def put_shortcut_back(sh, saved: dict) -> list:
+    """The volume key shortcut as it was. Returns the settings that Android refused."""
+    refused = []
+    for key in SHORTCUT:
+        if key in saved:
+            r = put_setting(sh, key, saved[key])
+            if looks_failed(r.code, r.out):
+                refused.append((key, r.out))
+    return refused
+
+
 def undo(sh, saved: dict) -> list:
-    """Put back everything that was read before the rescue."""
-    lines = []
+    """Put back everything that was read before a rescue or a setup."""
+    lines = [(False, f"The volume key shortcut could not be put back. {explain(out)}") for _key, out in put_shortcut_back(sh, saved)[:1]]
     for key in ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_default_locale"):
         if key in saved:
             r = put_setting(sh, key, saved[key])
@@ -288,7 +300,7 @@ def undo(sh, saved: dict) -> list:
             sh(command)
     engine = saved.get("tts_default_synth")
     if not lines:
-        lines.append((True, "The settings from before the rescue are back. The speech engine is "
+        lines.append((True, "The settings from before are back. The speech engine is "
                             + (ENGINE_NAMES.get(engine, engine) if engine else "the built-in one") + "."))
     return lines
 

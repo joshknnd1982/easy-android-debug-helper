@@ -364,9 +364,12 @@ def test_a_sideloaded_reader_is_set_up(window, tmp_path, monkeypatch):
     assert offered == [{"io.github.aaron_gh.sandfly", "com.reecedunn.espeak"}]
     assert pump(lambda: any("Does the device speak" in t for t in window.asked), 8)
     assert window.phone.secure["tts_default_synth"] == "com.reecedunn.espeak" and "PHONE1" not in window.settings["undo_speech"]
-    window.answer = False                                       # no speech: everything goes back
-    window.ask_heard("PHONE1", "", {"tts_default_synth": "com.google.android.tts", "enabled_accessibility_services": "com.google.android.marvin.talkback/.TalkBackService"})
+    assert "sandfly" in window.phone.secure["accessibility_shortcut_target_service"] and "keeps its permissions" in window.asked[-1]
+    window.answer = False                                       # no speech: the reader, its volume key shortcut and the engine go back
+    window.ask_heard("PHONE1", "", {"tts_default_synth": "com.google.android.tts", "enabled_accessibility_services": "com.google.android.marvin.talkback/.TalkBackService",
+                                    "accessibility_shortcut_target_service": None})
     finish(window)
+    assert "accessibility_shortcut_target_service" not in window.phone.secure
     assert "talkback" in window.phone.secure["enabled_accessibility_services"]
 
 

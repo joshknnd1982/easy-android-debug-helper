@@ -2,6 +2,11 @@
 
 What is new in each version, newest first.
 
+## 1.0.1, 2026-12-26
+
+- **Fixed: the volume keys start your old screen reader again.** When you set up a new screen reader and the setup failed, was stopped, or you answered that the device does not speak, holding both volume keys still started the new one. Now the shortcut goes back together with the screen reader. How to test: press F8, set up another screen reader, and answer No to the question whether the device speaks. Then hold both volume keys on the device: your old screen reader goes off or on.
+- **Clearer: what No puts back.** The question and the read me now say that the new app keeps the permissions it was given, and how to take them away. How to test: press F8, set up a screen reader, and listen to the question at the end.
+
 ## 1.0.0, 2026-12-26
 
 The first release.

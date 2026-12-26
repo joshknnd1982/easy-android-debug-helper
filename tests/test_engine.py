@@ -199,6 +199,34 @@ def test_new_reader_and_engine_in_one_go(quick):
     assert "talkback" in phone.secure["enabled_accessibility_services"] and phone.secure["tts_default_synth"] == "com.broken.tts"
 
 
+@pytest.mark.parametrize("target, lock", [(None, None), ("com.google.android.marvin.talkback/.TalkBackService", "0")])
+@pytest.mark.parametrize("how", ["no speech", "crash", "policy", "not a reader", "stopped"])
+def test_the_volume_keys_start_the_old_reader_again(quick, how, target, lock):
+    """Whatever ends a setup, holding both volume keys must do what it did before."""
+    phone, _a, sh = connect()
+    keys = ("accessibility_shortcut_target_service", "accessibility_shortcut_on_lock_screen")
+    for key, value in zip(keys, (target, lock)):
+        phone.secure.pop(key, None)
+        if value is not None:
+            phone.secure[key] = value
+    before = dict(phone.secure)
+    phone.packages[SANDFLY].update({"crash": {"blocked": "crash"}, "policy": {"blocked": "policy"}, "not a reader": {"speaks": False}}.get(how, {}))
+    stop = threading.Event()
+    r = newreader.set_up(sh, SANDFLY, report=(lambda text: "running" in text or stop.set()) if how == "stopped" else None, stop=stop)
+    if how == "stopped":
+        assert "Stopped" in r.summary
+    if how == "no speech":
+        assert r.ok and "sandfly" in phone.secure[keys[0]] and phone.secure[keys[1]] == "1"      # while it works, the keys are the new reader's
+        assert all(ok for ok, _t in rescue.undo(sh, r.undo))
+    else:
+        assert not r.ok
+    assert any(f"put secure {keys[0]}" in c and "sandfly" in c for c in phone.log) or how == "stopped"
+    for key in ("enabled_accessibility_services", *keys):
+        assert phone.secure.get(key) == before.get(key), key
+    if how == "no speech":
+        assert phone.packages[SANDFLY]["granted"]                                                  # said so in the question and the read me
+
+
 @pytest.mark.parametrize("blocked, mode, reason", [("crash", "0", "crashed"), ("policy", "1", "Advanced Protection"), ("policy", "0", "did not start it")])
 def test_a_reader_that_does_not_start_gives_the_old_one_back(quick, blocked, mode, reason):
     phone, _a, sh = connect()

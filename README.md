@@ -77,9 +77,11 @@ By hand, a screen reader that did not come from a store means many steps: allow 
 1. On the Sideload apps page, add the files of the screen reader and the speech engine, and press Install all.
 2. The program notices what they are and asks which screen reader and which speech engine to use. The new ones are already chosen. Press Set up now.
 3. It lifts the restricted settings block, gives the screen reader all the access it asks for, turns it on, turns the old one off, and makes the new speech engine the default.
-4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again and you hear the reason.
+4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again, its volume key shortcut is put back, and you hear the reason.
 5. It also checks that the app really is a screen reader. A password manager or automation app has an accessibility service too, but it never replaces your screen reader.
-6. It asks whether the device speaks. If you say No, everything goes back to how it was, and the program offers to open the engine's app, because some engines need a voice to be downloaded first.
+6. It asks whether the device speaks. If you say No, your old screen reader, its volume key shortcut and your old speech engine come back. Then the program offers to open the new engine's app, because some engines need a voice to be downloaded first.
+
+The new app stays installed and keeps the permissions it was given, also after No or a failed setup. That does not change how your device speaks. To take permissions away, choose the app on the Permissions page and press Revoke, or remove the app on the Apps page.
 
 For apps that are already on the device, press **F8** on any page.
 

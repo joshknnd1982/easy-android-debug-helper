@@ -74,16 +74,18 @@ def open_app(sh, package: str) -> bool:
     return False
 
 
-def back(sh, services: list) -> None:
-    for command in screenreader.service_commands(services):
+def back(sh, before: list, undo: dict) -> None:
+    """The screen reader from before, and the volume keys that start it."""
+    for command in screenreader.service_commands(before):
         sh(command)
+    rescue.put_shortcut_back(sh, undo)
 
 
 def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None) -> Outcome:
     """reader and engine are package names; an empty name leaves that part as it is."""
     result = Outcome()
     tell = report or (lambda text: None)
-    result.undo = rescue.read_settings(sh)
+    result.undo = rescue.read_settings(sh, rescue.SETTINGS + rescue.SHORTCUT)
     result.undo["volumes"] = {}
     ran_before = {who for who, _talks in talkers(sh)}
     before = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
@@ -120,7 +122,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         results = app.turn_on_everything(tell, stop, True)
         component = next((s for s in screenreader.enabled_services(sh) if s in app.services and not screenreader.is_helper(s)), app.services[0])
         if stop and stop.is_set():
-            back(sh, before)
+            back(sh, before, result.undo)
             result.summary = "Stopped. The accessibility services are as they were before."
             return result
         for attempt in range(6):
@@ -131,13 +133,13 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
             time.sleep(WAIT)
         else:
             reason = why_not(sh, component)
-            back(sh, before)
+            back(sh, before, result.undo)
             old = " and ".join(reader_name(s) for s in before if screenreader.is_reader(s))
             result.summary = " ".join([f"{reader_name(reader)} did not start. {reason}", f"{old} is on again." if old else "", *words]).replace("  ", " ").strip()
             return result
         new = [talks for who, talks in talkers(sh) if who not in ran_before]
         if new and not any(new):
-            back(sh, before)
+            back(sh, before, result.undo)
             result.summary = " ".join([f"{reader_name(reader)} runs, but it is not a screen reader: it does not speak and does not use explore by touch. The accessibility services are as they were before.", *words])
             return result
         refused = sum(not ok for ok, _t in results)

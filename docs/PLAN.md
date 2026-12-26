@@ -40,7 +40,7 @@ A Windows program, written in Python with wxPython, that puts `adb` and related 
 - After sideloading, notice screen readers and speech engines and offer to set them up. F8 does the same for installed ones.
 - Order: remember the present state, speech engine first, then the restricted settings block, permissions and switches, and the service last.
 - Check that the service really runs. If not, turn the old screen reader on again and say why.
-- Ask the person whether the device speaks. No puts everything back.
+- Ask the person whether the device speaks. No puts back the screen reader, its volume key shortcut and the speech engine. A failed or stopped setup does the same for the screen reader. Permissions stay with the new app, and the program says so.
 - Works the same over USB and Wi-Fi.
 
 ### Added by the owner: instructions for screen reader users

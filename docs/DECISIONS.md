@@ -11,7 +11,7 @@
 9. **One screen reader at a time.** Turning one on turns the other off. Two at once speak over each other and fight over gestures.
 10. **Setting up a new screen reader ends with a check that it runs.** Android can accept the setting and refuse the service. Then the old one comes back, because a silent phone is the worst result.
 11. **An app counts as a screen reader when it says so.** Its file must ask for explore by touch before it is suggested, and once it runs Android must report spoken feedback or explore by touch. So a password manager can never replace a screen reader. Names are only a third hint.
-12. **Only the person can say whether a phone speaks.** The program asks, and No puts everything back.
+12. **Only the person can say whether a phone speaks.** The program asks, and No puts back the screen reader, its volume key shortcut and the speech engine. The new app keeps its permissions: they do no harm to speech, and the person may want to try again.
 13. **Speech rescue has its own key and its own Start menu entry.** Somebody whose phone is silent should not have to look for anything.
 14. **Three builds in one installer: x64, x86 and ARM64.** wxPython 4.3.2 is the last version with files for 32-bit Windows, so it is the pinned version for all three.
 15. **The installer needs no administrator rights** and removes the whole program folder and the downloaded Android tools when it is uninstalled. Settings stay unless you choose to delete them.

@@ -12,7 +12,7 @@ DEFAULTS = {
     "device_type": 0,
     "connection": 0,
     "device_reader": 0,         # the screen reader on the device, for the setup steps
-    "undo_speech": {},          # serial -> settings before the last speech rescue
+    "undo_speech": {},          # serial -> settings before the last speech rescue or setup
     "good_speech": {},          # serial -> engine and screen reader remembered by Prepare
     "history": [],              # commands typed on the Any command page
 }

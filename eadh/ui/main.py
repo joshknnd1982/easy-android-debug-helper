@@ -559,7 +559,9 @@ class MainWindow(wx.Dialog):
                     page.device_changed()
             if not result or not result.changed_speech:
                 return
-            self.settings["undo_speech"].setdefault(serial, result.undo)
+            kept = self.settings["undo_speech"].setdefault(serial, {})
+            for key, value in result.undo.items():              # the oldest values stay; a setup adds the volume key shortcut
+                kept.setdefault(key, value)
             self.settings.save()
             if ok or engine:
                 wx.CallLater(2500, self.ask_heard, serial, engine, result.undo)
@@ -567,16 +569,17 @@ class MainWindow(wx.Dialog):
             job = self.job
 
     def ask_heard(self, serial, engine, undo):
-        """Only a person can tell whether the device speaks. No puts everything back."""
+        """Only a person can tell whether the device speaks. No puts back the screen reader, its volume key shortcut and the engine."""
         if self.closing:
             return
-        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader and speech engine from before."):
+        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, use the Permissions page or remove the app."):
             self.settings["undo_speech"].pop(serial, None)
             self.settings.save()
             return
 
         def work(job):
-            return rescue.undo(job.sh, undo)[-1]
+            lines = rescue.undo(job.sh, undo)
+            return all(ok for ok, _text in lines), " ".join(text for _ok, text in lines)
 
         def done(_ok):
             if engine and self.ask(f"Some speech engines need a voice first, which you download in their own app. Open {newreader.engine_name(engine)} on the device now?"):
