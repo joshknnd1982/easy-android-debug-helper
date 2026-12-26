@@ -97,7 +97,7 @@ class CommandPage(BasePage):
             self.main.pick_app(control.SetValue)
             return
         if p.kind == "permission":
-            value = w.pick(self, "Choose a permission", [(x["name"], f"{permissions.short(x['name'])}. {x['label'] or x['text'][:80]}") for x in permissions.grantable()], say, start=control.GetValue())
+            value = w.pick(self, "Choose a permission", [(x["name"], f"{permissions.title(x['name'])}, {x['label'] or permissions.short(x['name'])}") for x in permissions.grantable()], say, start=control.GetValue())
         elif p.kind == "appop":
             value = w.pick(self, "Choose an app switch", [(x["name"], permissions.spoken(x["name"]).capitalize() + ", " + x["name"]) for x in permissions.appops()], say, start=control.GetValue())
         elif p.kind == "key":

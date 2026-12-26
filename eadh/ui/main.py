@@ -644,7 +644,7 @@ class MainWindow(wx.Dialog):
                 self.show_page((code - ord("1")) % 10)
                 return
             else:
-                action = {ord("G"): self.go_to_page, ord("F"): self.find, ord("R"): lambda: self.current.on_run(), ord("O"): self.toggle_output,
+                action = {ord("G"): self.go_to_page, ord("F"): self.find, ord("R"): lambda: self.current.on_run(), ord("E"): lambda: self.current.on_explain(), ord("O"): self.toggle_output,
                           ord("I"): self.say_status, ord("D"): self.device_choice.SetFocus, ord("S"): self.save_output, ord("L"): self.clear_output,
                           ord("H"): self.help, ord("Q"): self.Close}.get(code)
         if action:

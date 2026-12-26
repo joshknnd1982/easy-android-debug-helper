@@ -14,6 +14,7 @@ from ..screenreader import (KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader,
                             is_reader, reader_name, start_shizuku)
 from . import widgets as w
 from .base import BasePage
+from .list_view import list_view
 
 
 # ----- Device and setup --------------------------------------------------------------------------------------------
@@ -531,7 +532,7 @@ class ReaderPage(BasePage):
 
 class PermissionPage(BasePage):
     title = "Permissions"
-    intro = "Every Android permission, by category, with what this PC can do about each one."
+    intro = "Every Android permission, by category, with a plain-English explanation of each one and what this PC can do about it."
 
     def build(self):
         self.groups = permissions.categories()
@@ -539,16 +540,17 @@ class PermissionPage(BasePage):
         self.app = self.first = w.text(self, self.box, "App package name", self.main.last_package)
         w.buttons(self, self.box, ("Choose &app...", lambda: self.main.pick_app(self.set_app)), ("&Read this app's permissions", self.read_app))
         self.group = w.choice(self, self.box, "Category", [t for _i, t in self.groups])
-        self.filter = w.text(self, self.box, "Only permissions with these words")
-        self.list = w.listbox(self, self.box, "Permissions", [], 190, 3)
-        self.about = w.reading_box(self, self.box, "About this permission", 90, 1)
-        w.buttons(self, self.box, ("&Grant", lambda: self.change(True)), ("Re&voke", lambda: self.change(False)), ("Grant all in this list", self.grant_all), ("Copy the permission name", self.copy),
-                  ("Add this device's own permissions", self.read_own))
+        self.filter = w.text(self, self.box, "Only permissions with these words, in the name or in the explanation")
+        self.list = list_view(self, self.box, "Permissions", [("Permission", 380), ("State", 420)], 190, 3)
+        self.about = w.reading_box(self, self.box, "What this permission does", 110, 2)
+        w.buttons(self, self.box, ("&Explain this permission", self.on_explain), ("&Grant", lambda: self.change(True)), ("Re&voke", lambda: self.change(False)), ("&Which apps have this...", self.who),
+                  ("Grant all in this list", self.grant_all), ("Copy the permission name", self.copy), ("Add this device's own permissions", self.read_own))
         self.group.Bind(wx.EVT_CHOICE, lambda e: self.fill())
-        self.filter.Bind(wx.EVT_TEXT, lambda e: self.fill(True))
-        self.list.Bind(wx.EVT_LISTBOX, lambda e: self.describe())
+        self.filter.Bind(wx.EVT_TEXT, lambda e: self.typing.StartOnce(250))
+        self.list.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda e: self.describe())
         self.app.Bind(wx.EVT_TEXT, lambda e: self.forget())
-        self.timer = w.Timer(self, lambda: self.main.say(f"{len(self.shown_now)} permissions"))
+        self.timer = w.Timer(self, lambda: self.main.say(f"{len(self.shown_now)} permissions" if self.shown_now else "No permission fits"))
+        self.typing = w.Timer(self, lambda: self.fill(True))
         self.fill()
 
     def shown(self):
@@ -569,29 +571,29 @@ class PermissionPage(BasePage):
         self.read_app()
 
     def row(self, p):
-        words = permissions.short(p["name"])
-        if p.get("label"):
-            words += ", " + p["label"]
+        """The words in the list: the name, and what is the case for the chosen app or what this PC can do."""
         if self.reader:
             r = self.reader
             if p["name"] in r.granted or (p.get("op") and r.ops.get(p["op"]) == "allow"):
-                return words + ", granted"
-            return words + (", not granted" if p["name"] in r.requested else ", the app does not ask for it")
-        return words + ", " + " and ".join(permissions.HOW[h].lower() for h in p["how"])
+                state = "granted"
+            else:
+                state = "not granted" if p["name"] in r.requested else "the app does not ask for it"
+        else:
+            state = " and ".join(permissions.HOW[h].lower() for h in p["how"])
+        return permissions.title(p["name"]), state[:1].upper() + state[1:]
 
     def fill(self, announce=False):
         group = self.groups[max(0, self.group.GetSelection())][0]
         chosen = self.current["name"] if self.current else ""
         items = list(self.own) if group == "own" else permissions.in_category(group)
         if group == "asked" and self.reader:
-            known = permissions.by_name()
-            items = [known.get(n) or {"name": n, "label": "", "text": "Not one of Android's own permissions.", "level": "unknown", "how": ["grant"], "cat": ""} for n in sorted(self.reader.requested)]
-        words = self.filter.GetValue().lower().split()
-        self.shown_now = [p for p in items if all(x in (p["name"] + " " + p.get("label", "") + " " + p["text"]).lower() for x in words)]
-        w.set_items(self.list, [self.row(p) for p in self.shown_now], next((i for i, p in enumerate(self.shown_now) if p["name"] == chosen), 0))
+            known = {**{p["name"]: p for p in self.own}, **permissions.by_name()}
+            items = [known.get(n) or {"name": n, "label": "", "text": "", "level": "unknown", "how": ["grant"], "cat": ""} for n in sorted(self.reader.requested)]
+        self.shown_now = permissions.find(items, self.filter.GetValue())
+        self.list.set_rows([self.row(p) for p in self.shown_now], next((i for i, p in enumerate(self.shown_now) if p["name"] == chosen), 0))
         self.describe()
         if announce:
-            self.timer.StartOnce(600)
+            self.timer.StartOnce(400)
 
     @property
     def current(self):
@@ -599,7 +601,36 @@ class PermissionPage(BasePage):
         return self.shown_now[i] if 0 <= i < len(self.shown_now) else None
 
     def describe(self):
-        self.about.SetValue(permissions.details(self.current) if self.current else "No permission fits.")
+        """Put the explanation in the box after the list. It is not spoken: it waits there until somebody wants it."""
+        text = permissions.details(self.current) if self.current else "No permission fits."
+        if text != self.about.GetValue():
+            self.about.SetValue(text)
+
+    def on_explain(self):
+        p = self.current
+        self.main.say(f"{permissions.title(p['name'])}. {permissions.plain(p)} {' '.join(permissions.HOW[h] + '.' for h in p['how'])}" if p else "No permission is selected", True)
+
+    def who(self):
+        """Which apps on the device have the selected permission now. Choosing one of them makes it the app of this page."""
+        p, serial = self.current, self.main.serial
+        if not p:
+            self.main.say("No permission is selected")
+        elif self.main.ready():
+            def show(found):
+                name = permissions.title(p["name"])
+                if not found:
+                    self.main.tell(f"No app on this device has the permission {name} now." if found is not None else "The device gave no answer.")
+                    return
+                package = w.pick(self, f"Apps with the permission {name}", [(n, self.app_name(n)) for n in found], self.main.say, list_label=f"{len(found)} apps. OK chooses one for this page")
+                if package:
+                    self.set_app(package)
+            self.main.say("Asking the device. This can take half a minute.")
+            self.main.background(lambda: permissions.holders(lambda c: self.main.adb.shell(c, serial, 120), p), show)
+
+    @staticmethod
+    def app_name(package):
+        name = {**rescue.ENGINE_NAMES, **KNOWN_READERS}.get(package)
+        return f"{name}, {package}" if name else package
 
     def package(self):
         value = self.app.GetValue().strip()
@@ -673,13 +704,13 @@ class PermissionPage(BasePage):
                 failed = [r for r in results if looks_failed(r.code, r.out)]
                 if len(failed) < len(results):
                     good += 1
-                    job.report(f"{permissions.short(p['name'])}: " + ("granted" if on else "revoked"))
+                    job.report(f"{permissions.title(p['name'])}: " + ("granted" if on else "revoked"))
                 else:
                     bad += 1
                     reason = explain(failed[0].out) or failed[0].out.strip()[:200]
-                    job.report(f"{permissions.short(p['name'])}: refused. {reason}")
+                    job.report(f"{permissions.title(p['name'])}: refused. {reason}")
             if len(chosen) == 1:
-                return good == 1, (f"{permissions.spoken(chosen[0]['name']).capitalize()} is " + ("granted." if on else "revoked.")) if good else "Refused. " + reason
+                return good == 1, (f"{permissions.title(chosen[0]['name'])} is " + ("granted." if on else "revoked.")) if good else "Refused. " + reason
             return good > 0, f"{good} granted, {bad} refused."
         self.main.start_job(title, work, lambda ok: self.reader and self.read_app(False), speak_start=len(chosen) > 1)
 
@@ -692,7 +723,7 @@ class PermissionPage(BasePage):
             return
         if not on and is_reader(package + "/") and not self.main.ask(f"This takes {permissions.spoken(p['name'])} away from your screen reader. Continue?"):
             return
-        self.apply(("Grant " if on else "Revoke ") + permissions.short(p["name"]), [p], package, on)
+        self.apply(("Grant " if on else "Revoke ") + permissions.title(p["name"]), [p], package, on)
 
     def grant_all(self):
         package = self.package()

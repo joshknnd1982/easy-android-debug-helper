@@ -42,3 +42,12 @@ class BasePage(scrolled.ScrolledPanel):
 
     def on_run(self):
         self.main.say("Nothing to run on this page")
+
+    def on_explain(self):
+        """Ctrl+E: speak the explanation of the selected item, without leaving it."""
+        box = getattr(self, "about", None)
+        text = box.GetValue() if isinstance(box, wx.TextCtrl) else ""
+        self.main.say(text or self.intro_text(), True)
+
+    def intro_text(self):
+        return getattr(self, "intro", "") or self.title

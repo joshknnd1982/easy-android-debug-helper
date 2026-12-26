@@ -17,6 +17,7 @@ KEYS = [
     Key("go_to_page", ("Ctrl+G",), "Choose a page from a list"),
     Key("find", ("Ctrl+F",), "Find any command by words"),
     Key("run", ("Ctrl+R", "Enter in the command list or in a field"), "Run the selected command"),
+    Key("explain", ("Ctrl+E",), "Explain the selected permission or command in plain words"),
     Key("stop", ("Escape",), "Stop the command that is running"),
     Key("rescue", ("F9", "Ctrl+Shift+S"), "Speech rescue: bring speech back on the phone at once"),
     Key("setup", ("F8", "Ctrl+Shift+N"), "Set up a new screen reader or speech engine on the device"),

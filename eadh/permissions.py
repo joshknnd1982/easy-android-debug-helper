@@ -1,4 +1,4 @@
-"""Every permission in Android 17 (rule r4), with what a PC can do about each one."""
+"""Every permission in Android 17 (rule r4): what it does in plain English, and what a PC can do about it."""
 import functools
 import json
 import re
@@ -12,10 +12,10 @@ HOW = {
     "system": "Reserved for the system",
 }
 HOW_LONG = {
-    "grant": "adb can grant and revoke this permission with pm grant and pm revoke. The app must ask for it in its own manifest.",
-    "appop": "adb can switch this on and off with appops set. The app must ask for it in its own manifest.",
+    "grant": "This PC can give this permission to an app and take it away again, if the app asks for it.",
+    "appop": "This PC can switch this on and off for an app, if the app asks for it.",
     "auto": "Android gives this to every app that asks for it. There is nothing to grant.",
-    "system": "Android gives this only to apps signed by the phone's maker or built into the phone. adb cannot grant it, and neither can Shizuku. It needs a rooted phone or a changed system.",
+    "system": "Android gives this only to apps that are built into the device or come from its maker. This PC cannot grant it, and neither can Shizuku. It needs a rooted device or a changed system.",
 }
 
 
@@ -27,6 +27,12 @@ def data() -> dict:
 @functools.lru_cache(maxsize=1)
 def by_name() -> dict:
     return {p["name"]: p for p in data()["permissions"]}
+
+
+@functools.lru_cache(maxsize=1)
+def plain_words() -> dict:
+    """{permission name: what it lets an app do, in simple English}. Written by hand for people who are not programmers."""
+    return json.loads((paths.package_dir() / "data" / "plain.json").read_text("utf-8"))
 
 
 def appops() -> list:
@@ -67,17 +73,76 @@ def spoken(name: str) -> str:
     return name.split(".")[-1].replace("_", " ").lower()
 
 
+CAPITALS = {w.lower(): w for w in ("SMS MMS NFC VPN USB TV SIM UWB HDMI MIDI GPS DVB HDR XR VR UI ID API AI NPU GPU CPU IMS SIP RCS IPSEC DNS URI HID OTA IR LED FM PIN PCC UCE ICC TIS VMS EVS ADAS TTS ADB DND").split()}
+CAPITALS.update(wifi="Wi-Fi", esim="eSIM", vo2="VO2", ids="IDs", bluetooth="Bluetooth", android="Android", ipsec="IPsec", health="health")
+
+
+def title(name: str) -> str:
+    """The name as words that a speech engine reads well: READ_SMS -> Read SMS"""
+    words = [CAPITALS.get(w, w) for w in spoken(name).split()]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:] if words and words[0].islower() else text
+
+
+def plain(p: dict) -> str:
+    """What the permission lets an app do, in simple words."""
+    words = plain_words().get(p["name"])
+    if words:
+        return words
+    owner = f"the app {p['owner']}" if p.get("owner") else "another app or the maker of the device"
+    return f"This is not one of Android's own permissions. It was made by {owner}." + (f" Its maker describes it like this: {p['text']}" if p.get("text") else " Its maker gives no description.")
+
+
 def details(p: dict) -> str:
-    lines = [p["name"]]
+    """Everything about one permission: plain words first, the technical part last."""
+    lines = [plain(p), ""]
+    lines += [HOW_LONG[how] for how in p["how"]]
+    lines += ["", "Technical details", "Android's name: " + p["name"]]
     if p.get("label"):
         lines.append("Name shown on the phone: " + p["label"])
-    lines.append(p["text"] or "Android's own source has no description for this permission.")
-    for how in p["how"]:
-        lines.append(HOW_LONG[how])
+    if p.get("text") and p["name"] in plain_words():
+        lines.append("In the words of Android's makers: " + p["text"])
+    if "grant" in p["how"]:
+        lines.append("adb commands: pm grant and pm revoke")
     if p.get("op"):
-        lines.append("Switch name for appops: " + p["op"])
+        lines.append("adb command: appops set, with the switch " + p["op"])
     lines.append("Protection level: " + p["level"].replace("|", ", "))
     return "\n".join(lines)
+
+
+def find(items: list, words: str) -> list:
+    """The permissions that hold every word, in their names or in what they do. Those with the words in the name come first."""
+    wanted, hits = words.lower().split(), []
+    for p in items:
+        name = f"{p['name']} {spoken(p['name'])} {p.get('label', '')}".lower()
+        if all(w in name for w in wanted):
+            hits.append((0, len(hits), p))
+        elif all(w in f"{name} {plain(p)} {p['text']}".lower() for w in wanted):
+            hits.append((1, len(hits), p))
+    return [p for _rank, _place, p in sorted(hits, key=lambda h: h[:2])]
+
+
+def holders(sh, p: dict) -> list:
+    """The apps on the device that have a permission now. sh(command) returns a Result."""
+    name, found = p["name"], set()
+    if "appop" in p["how"]:
+        out = sh(f"cmd appops query-op {p['op']} allow").out
+        found.update(re.findall(r"^\s*([A-Za-z]\w*(?:\.\w+)+)\s*$", out, re.M))
+    pattern = "^Hidden system packages|^  Package \\[|" + name.replace(".", "\\.") + ": granted=true"
+    for longer in ("-t 60 ", ""):                       # a full phone needs more than the usual 10 seconds; old Android versions do not know -t
+        out = sh(f"dumpsys {longer}package packages | grep -E '{pattern}'").out
+        if "Package [" in out:
+            break
+    package = ""
+    for line in out.splitlines():
+        if line.startswith("Hidden system packages"):   # the older copies of updated built-in apps
+            break
+        m = re.match(r"\s*Package \[([^\]]+)\]", line)
+        if m:
+            package = m.group(1)
+        elif package and line.strip().startswith(name + ": granted=true"):
+            found.add(package)
+    return sorted(found)
 
 
 def from_device(text: str) -> list:
@@ -94,7 +159,7 @@ def from_device(text: str) -> list:
         level = field("protectionLevel") or "normal"
         flags = set(re.split(r"[|, ]+", level))
         how = ["grant"] if flags & {"dangerous", "development"} else ["auto"] if "normal" in flags else ["system"]
-        found.append({"name": name, "label": field("label"), "text": field("description") or f"Defined by the app {field('package')}.",
+        found.append({"name": name, "label": field("label"), "text": field("description"), "owner": field("package"),
                       "level": level, "how": how, "cat": "device"})
     return found
 

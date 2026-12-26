@@ -23,7 +23,7 @@ from comtypes.client import GetModule  # noqa: E402
 GetModule("oleacc.dll")
 from comtypes.gen.Accessibility import IAccessible  # noqa: E402
 
-FOCUSABLE = (wx.TextCtrl, wx.ListBox, wx.Choice, wx.CheckBox, wx.Button, wx.Notebook)
+FOCUSABLE = (wx.TextCtrl, wx.ListBox, wx.ListCtrl, wx.Choice, wx.CheckBox, wx.Button, wx.Notebook)
 
 
 def acc(control):
@@ -212,20 +212,21 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
-         "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
+         "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "explain": [(ord("E"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
          "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up",
+METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 
 def test_every_documented_key_works(window, monkeypatch):
     assert set(PRESS) | {"remove"} == {k.id for k in keys.KEYS}
     hits = []
-    for name in set(METHOD.values()):
+    for name in set(METHOD.values()) - {"on_explain"}:
         monkeypatch.setattr(window, name, lambda *a, _n=name, **k: hits.append(_n))
-    monkeypatch.setattr(window.pages[0], "on_run", lambda: hits.append("on_run"))
+    for name in ("on_run", "on_explain"):
+        monkeypatch.setattr(window.pages[0], name, lambda _n=name: hits.append(_n))
     for key, ways in PRESS.items():
         for code, ctrl, shift in ways:
             hits.clear()
@@ -317,14 +318,88 @@ def test_permission_page(window):
     assert pump(lambda: page.reader is not None, 5)
     assert page.group.GetStringSelection() == "Permissions the chosen app asks for"
     page.filter.SetValue("read contacts")
-    assert page.current["name"].endswith("READ_CONTACTS") and "not granted" in page.list.GetStringSelection()
+    assert pump(lambda: len(page.shown_now) == 1, 3)
+    assert page.current["name"].endswith("READ_CONTACTS") and page.list.text() == "Read contacts, Not granted"
     page.change(True)
     finish(window)
-    assert pump(lambda: page.reader and page.current and "READ_CONTACTS, " in page.list.GetStringSelection() and page.list.GetStringSelection().endswith(", granted"), 5)
+    assert pump(lambda: page.list.text() == "Read contacts, Granted", 5)
     page.group.SetSelection(1)
     page.filter.SetValue("")
     page.fill()
-    assert len(page.shown_now) > 1500
+    assert len(page.shown_now) > 1500 and page.list.GetItemCount() == len(page.shown_now)
+
+
+def row_text(view, index):
+    """One row as a screen reader gets it from the list view."""
+    pointer = ctypes.POINTER(IAccessible)()
+    ctypes.oledll.oleacc.AccessibleObjectFromWindow(ctypes.c_void_p(view.GetHandle()), 0xFFFFFFFC, ctypes.byref(IAccessible._iid_), ctypes.byref(pointer))
+    child = VARIANT(index + 1)
+    return pointer.accName(child) or "", pointer.accRole(child), pointer.accState(child), pointer.accDescription(child) or ""
+
+
+def test_permissions_are_explained_only_when_asked(window):
+    """The explanation waits in the box after the list. It is spoken with Ctrl+E, never by moving through the list."""
+    from eadh import permissions
+    page = window.pages[3]
+    window.show_page(3)
+    page.group.SetSelection(1)
+    page.fill()
+    page.list.choose(0)
+    page.list.SetFocus()
+    pump(seconds=0.6)
+    speech.spoken.clear()
+    real_key(window, 0x28)                                      # Down
+    real_key(window, 0x28)
+    pump(seconds=0.6)
+    assert page.list.GetSelection() == 2 and speech.spoken == []
+    name, role, state, more = row_text(page.list, 2)
+    assert name == permissions.title(page.current["name"]) and role == 34 and state & 0x2 and "State: " in more       # 34 list item, 2 selected
+    assert page.about.GetValue().startswith(permissions.plain(page.current))
+    press(window, ord("E"), ctrl=True)
+    assert permissions.plain(page.current) in speech.spoken[-1] and window.FindFocus() is page.list
+    order = controls(page)
+    assert order[order.index(page.list) + 1] is page.about      # the explanation is one Tab after the list
+    page.filter.SetValue("braille")                             # words of the explanation find a permission too
+    assert pump(lambda: 0 < len(page.shown_now) < 20, 3)
+    assert "Bluetooth connect" in [r[0] for r in page.list.rows]
+    page.filter.SetValue("no such words")
+    assert pump(lambda: not page.shown_now, 3) and page.about.GetValue() == "No permission fits."
+    page.change(True)
+    page.on_explain()
+    assert speech.spoken[-1] == "No permission is selected"
+
+
+def test_letters_find_a_permission(window):
+    page = window.pages[3]
+    window.show_page(3)
+    page.group.SetSelection(1)
+    page.fill()
+    page.list.SetFocus()
+    pump(seconds=0.3)
+    for letter in "vib":
+        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(page.list.GetHandle()), 0x102, ord(letter), 1)
+        pump(seconds=0.02)
+    assert page.list.rows[page.list.GetSelection()][0].lower().startswith("vib")
+
+
+def test_which_apps_have_a_permission(window, monkeypatch):
+    page = window.pages[3]
+    window.show_page(3)
+    window.phone.packages["com.example.game"].update(requested={"android.permission.READ_CONTACTS"}, granted={"android.permission.READ_CONTACTS"})
+    seen = []
+    monkeypatch.setattr(P.w, "pick", lambda parent, title, items, say, **more: seen.append((title, items)) or "com.example.game")
+    page.filter.SetValue("read contacts")
+    page.group.SetSelection(1)
+    page.fill()
+    page.who()
+    assert pump(lambda: page.reader is not None, 5)
+    assert seen == [("Apps with the permission Read contacts", [("com.example.game", "com.example.game")])]
+    assert page.app.GetValue() == "com.example.game"
+    page.group.SetSelection(1)
+    page.filter.SetValue("read sms")
+    page.fill()
+    page.who()
+    assert pump(lambda: any("No app on this device" in t for t in window.told), 5)
 
 
 def test_sideload_page(window, tmp_path):

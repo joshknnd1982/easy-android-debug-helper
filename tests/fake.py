@@ -113,6 +113,11 @@ class FakePhone:
             return 0, "no owners\n"
         if a[0] == "monkey":
             return 0, "Events injected: 1\n"
+        if a[0] == "dumpsys" and "packages" in a[:5]:              # everything that is installed, made shorter by grep
+            wanted = re.search(r"\|([\w\\.]+): granted=true", text).group(1).replace("\\", "")
+            return 0, "".join(f"  Package [{n}] (1a2b3c):\n" + (f"        {wanted}: granted=true, flags=[ USER_SET ]\n" if wanted in p.get("granted", ()) else "") for n, p in self.packages.items()) + "Hidden system packages:\n"
+        if a[:3] == ["cmd", "appops", "query-op"]:
+            return 0, "".join(f"{n}\n" for (n, op), mode in self.ops.items() if op == a[3] and mode == a[4]) or "No operations.\n"
         if a[:2] == ["dumpsys", "package"]:
             p = self.packages.get(a[2])
             if not p:
