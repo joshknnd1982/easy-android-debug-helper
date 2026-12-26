@@ -9,6 +9,9 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - **Engine tests.** A simulated phone answers like Android does. It checks speech rescue and its undo, the setup of a new screen reader and speech engine, also when Android blocks it, the app crashes, or the app is no screen reader at all, the volume key shortcut after each of these, all kinds of screen reader access, sideloading of single, split and bundled apps, devices that wait for permission, tool downloads with a wrong checksum, and that the log hides private things.
 - **Tests for full access and taking back.** The simulated phone gets full access and more changes, then everything is taken back, and its whole state must be exactly as before. Also: the first state counts after several setups, speech is on before anything is taken away, the old screen reader was removed or does not start, the cable is pulled in the middle, Android refuses, the person stops, the program was closed in between, the phone was erased, and the record file is damaged. Every kind of access that the program can give must be one it can take back.
 - **Tests for the device pages.** A sample screen must come out in the order, with the names and states that a screen reader would give; a tap must miss other buttons; passwords, PINs, texts and notifications must not reach the log or the command output. The check-up must change nothing while it looks, every fix must work, and each must be one that can be taken back, or say so. A strange settings file must do no harm.
+- **Tests for errors.** Real error texts, taken from the source code of adb, fastboot, Android and scrcpy, must each give a plain sentence and a workaround, without technical words and without words that need sight. On GitHub's machines the same is done with errors that Google's real adb and fastboot make there.
+- **Tests for uninstalling.** The simulated phone has bloatware, unknown apps, drivers and apps in use. Each must come to its right place, protected apps must stay even when the list on the PC is out of date, removed apps must come back, and speech must stay on. No app on the list of known apps may be an essential part.
+- **Tests for normal speech and the repair.** Wrong values must become normal and come back with undo, the screen reader keeps its access after its settings were reset, a device that refuses gives a reason, and the command for one app's cache must ask for the Android version first.
 - **Permission explanations.** Every permission has one, no two are the same, and none has technical words.
 - **Command tests.** Every command that Google's adb and fastboot name in their own help is in the program. Every command that can delete something asks first.
 - **Instruction tests.** For every device, connection and screen reader, the steps are complete, use the right gestures or remote control buttons, and hold no words that need sight.
@@ -32,8 +35,17 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - What uiautomator writes, its error texts, and that it pauses accessibility services while it reads; the form of the notification list; the names and values of the settings that the check-up reads.
 - The 1569 explanations: those of all permissions that a PC can grant were read a second time, one by one. Of those that only the system uses, a sample was read again. Android describes some of these so briefly that the explanation cannot say more than the name does.
 
+## Checked in Android's source code for version 1.2.0
+
+- The error texts of the package manager, the activity manager, the settings command, adb, fastboot and scrcpy.
+- How built-in apps are removed for one person and put back, and how an app's visible name can be asked for without installing anything.
+- That `pm clear --cache-only` deletes all data up to Android 12, because the word is ignored there, and that later versions may never answer a PC. That `pm trim-caches` deletes caches, expired instant apps and left-over files of unfinished installations, and no personal data.
+- The list of known built-in apps was compared with a public list. It was not tried on the devices that have these apps.
+
 ## Not tested
 
+- Which built-in apps a real device lets go, and what its maker calls them. Unknown apps of the maker are protected for that reason.
+- Whether resetting a speech engine leaves it silent until its voice is downloaded again. The program warns of that.
 - Tapping, scrolling, typing and unlocking from the Device screen page on a real device. In particular: that a tap from the PC works at once while a screen reader with explore by touch is on. This is how Android's source is understood, but nobody has tried it here.
 
 - Any real phone, tablet, TV, box, watch, car or headset.

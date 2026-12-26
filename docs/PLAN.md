@@ -91,6 +91,16 @@ A Windows program, written in Python with wxPython, that puts `adb` and related 
 - Everything can be undone.
 - A Prepare button makes sure the phone will still trust this PC on the day speech is lost.
 
+- Normal speech (F3) for speech that is there but cannot be understood. Fix speech and sound problems (Ctrl+Shift+F) for caches, sound settings and the speech engine itself.
+
+### Added by the owner for version 1.2.0
+
+- Every error of adb and all other tools in plain English, with a workaround: `eadh/errors.py`.
+- Uninstall apps and bloatware, but not important system apps and drivers: `eadh/removal.py`, `eadh/ui/removal_page.py`, `eadh/data/bloat.json`.
+- After installing several screen readers and speech engines, ask which two to use together: `set_up` and `ask_setup` in `eadh/ui/main.py`.
+- Put speech rate, pitch and volume back to normal: `normal_speech` in `eadh/rescue.py`.
+- Clear caches and repair speech and sound settings: `eadh/repair.py`.
+
 ### r7: any kind of device
 
 - Detect phone, tablet, TV, set-top box, watch, car, headset and emulator.

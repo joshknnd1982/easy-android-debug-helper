@@ -4,16 +4,19 @@ By Josh Kennedy. Free and open source, MIT License.
 
 Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
 
-It does eight things that are hard to do any other way:
+It does eleven things that are hard to do any other way:
 
 1. **It gives your phone's screen reader and speech engine full access, without root and without Shizuku.** One button, or F7, turns on every permission and switch that Android accepts from a PC, for any Android screen reader and speech engine.
 2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
-3. **It brings speech back when a phone goes silent.** If you chose a speech engine that does not work, connect the phone and press F9.
+3. **It brings speech back when a phone goes silent.** If you chose a speech engine that does not work, connect the phone and press F9. If it speaks but you cannot understand it, F3 puts speech rate, pitch and volume back to normal. If sound stutters or comes from one side only, Ctrl+Shift+F clears caches and repairs the sound settings.
 4. **It takes back what it changed.** The program remembers how your device was. Ctrl+Shift+Z puts it all back, so you can start over.
 5. **It installs one app, many apps, or a whole folder of apps at once.**
 6. **It explains every Android permission in plain English, when you ask.** All 1569 are in one list. Press Ctrl+E to hear what the selected one does.
 7. **It lets you use the device from your PC when it does not speak or its touch screen is broken.** The Device screen page reads what is on the screen into a list. Enter taps the selected item. You can also type, scroll and unlock the device. Another page reads the notifications.
 8. **It checks whether speech, sound and the screen reader are in order**, puts right what is not, and takes your accessibility settings to a new phone.
+9. **It explains every error in plain English and says what you can do.** That goes for adb, fastboot, commands on the device, and Windows itself.
+10. **It uninstalls apps, also bloatware that came with the device**, and keeps you from removing what the device or your speech needs. Built-in apps can be put back.
+11. **It lets you choose which screen reader and speech engine to use together** when you installed several.
 
 It also puts more than 500 adb, shell and fastboot commands on pages, by subject. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 
@@ -79,11 +82,11 @@ The same page pairs with a device by its six digit code, connects to an address,
 By hand, a screen reader that did not come from a store means many steps: allow restricted settings, find it in the accessibility settings, turn it on, confirm a warning, allow permission after permission, and choose the speech engine somewhere else. This program does it in one go, over USB or Wi-Fi:
 
 1. On the Sideload apps page, add the files of the screen reader and the speech engine, and press Install all.
-2. The program notices what they are and asks which screen reader and which speech engine to use. The new ones are already chosen. Press Set up now.
+2. The program notices what they are and asks which screen reader and which speech engine to use together. You can install several of each at once: the window says how many are new, and has one list for screen readers and one for speech engines. A new one is already chosen in each. Press Set up now. The others stay on the device, and F8 brings the question back at any time.
 3. It lifts the restricted settings block, gives the screen reader all the access it asks for, turns it on, turns the old one off, and makes the new speech engine the default.
 4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again, its volume key shortcut is put back, and you hear the reason.
 5. It also checks that the app really is a screen reader. A password manager or automation app has an accessibility service too, but it never replaces your screen reader.
-6. It asks whether the device speaks. If you say No, your old screen reader, its volume key shortcut and your old speech engine come back. Then the program offers to open the new engine's app, because some engines need a voice to be downloaded first.
+6. It asks whether the device speaks. If you say No, your old screen reader, its volume key shortcut and your old speech engine come back. Then the program offers to open the new engine's app, because some engines need a voice to be downloaded first, and asks whether you want to choose another combination.
 
 The new app stays installed and keeps the permissions it was given, also after No or a failed setup. That does not change how your device speaks. To take them away, press Ctrl+Shift+Z, see [Take back all changes](#take-back-all-changes-and-start-over), or remove the app on the Apps page.
 
@@ -238,6 +241,27 @@ Still silent? **Try the next engine** goes through all engines. You can also cho
 
 If the phone never trusted your PC, ask the phone's assistant by voice to turn on TalkBack, or connect a keyboard to the phone and unlock it. Press Tab to move through Always allow from this computer, Cancel and Allow, Space to check the box, and Enter to choose Allow.
 
+### Speech that you cannot understand
+
+Press **F3** when the device speaks much too fast, too slow, too high, too low, too quiet or too loud. Speech rate and pitch go back to Android's own 100 percent, the speech language follows the phone, and the volume goes to the middle. The speech engine and the screen reader stay as they are.
+
+Then the program asks whether you can understand the device. If you answer No, the cause is inside the screen reader, which has a speed, pitch, volume and voice of its own. A PC cannot change these one by one. So the program offers to reset the screen reader to how it was when it was new. This deletes your own gestures and labels in it, so it asks first. The screen reader keeps its access and is turned on again.
+
+Undo the last rescue brings the former rate, pitch and volume back.
+
+### Fix speech and sound problems
+
+Press **Ctrl+Shift+F** when speech stops, stutters, crackles or comes from one side only. You choose what to do:
+
+- **Speech settings back to normal**, the same as F3.
+- **Sound settings back to normal**: the balance between left and right, Do Not Disturb when it is set to total silence or alarms only, and surround sound that is always on, which some TV speakers cannot play.
+- **Clear the caches of all apps.** This deletes no personal data. You hear how much space is free again.
+- **Reset the speech engine.** This deletes its settings and downloaded voices. It is off at first, and the program asks again before it does it.
+
+At the end the program starts the speech engine and the screen reader again, asks whether speech and sound work, and offers to restart the device. Only a restart clears the memory of Android itself.
+
+One thing a PC cannot do without root: wipe the system's cache partition. Only the recovery menu of the device can, and that menu does not speak. Many newer devices do not have this partition.
+
 ## Sideload apps
 
 Add one file, several files, or a folder with all folders inside it, and press Install all.
@@ -245,8 +269,25 @@ Add one file, several files, or a folder with all folders inside it, and press I
 - It accepts .apk files, and the bundles .apks, .apkm and .xapk.
 - Files that are parts of the same app are found and installed together. For bundles, the parts for your device's processor are chosen.
 - One failure never stops the rest. Each failure gets a reason in plain words, for example that a newer version is already installed.
-- If a screen reader or speech engine is among them, the program offers to set it up afterwards.
+- If a screen reader or speech engine is among them, the program offers to set it up afterwards. If there are several, you choose which two to use together.
 - Options: give all permissions, allow older versions, allow test versions, allow very old apps, and mark the apps as installed by the Play Store.
+
+## Uninstall apps and bloatware
+
+The page Uninstall apps lists the apps on the device with their names, and says in a sentence what each one is. Under **Show** you choose which ones to go through:
+
+- **Bloatware**: apps that came with the device and that most people do not need. The program knows more than 300 built-in apps by name.
+- **Extras**: built-in apps that some people use, for example maps or a browser.
+- **Built-in apps of other companies** that this program does not know.
+- **Apps that you installed.**
+- **Removed or turned off apps**, to put them back.
+- **Important system apps**, which are protected. You hear the reason for each.
+
+Space marks an app, and **Mark all bloatware** marks all of that list, so that you only take the mark away from what you want to keep. Then press Uninstall. Before anything happens you hear which apps are meant, and No is the default answer.
+
+**Built-in apps can come back.** They are removed for you, not from the system part of the device. Put back on the same page brings them back, and so does Ctrl+Shift+Z. Their data is deleted. This saves battery and mobile data and makes the list of apps shorter, but it gives back little storage space. When a device does not let an app be removed, it is turned off instead. An app that you installed yourself is deleted with its data; to get it back, install it again.
+
+**Protected** are parts of Android, drivers, apps by the maker of the device that this program does not know, and what is in use now: the screen reader, the speech engine, the keyboard, the home screen, the phone app, and the app that shows web pages inside other apps. The program checks this again on the device right before it removes something. The single commands on the Apps page refuse protected apps too. The Any command page is for people who know what they do: it asks first, but does not refuse.
 
 ## Permissions
 
@@ -285,9 +326,19 @@ Enter fixes the selected line, after a question. **Fix all problems** leaves the
 
 **A new phone?** Save the accessibility settings of the old phone to a file, connect the new phone, and put the settings from the file on it: speech engine, speed and pitch, which accessibility services are on, the volume key shortcut, text size and similar settings. Install the same screen reader and speech engine on the new phone first. What a screen reader stores itself, such as its gestures and labels, is not in the file.
 
+## When something goes wrong
+
+Tools like adb answer with short technical errors, for example `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. This program tells you in plain English what happened, and then begins a sentence with **What you can do**. For this example you hear that the same app from another maker or source is installed, and that you can uninstall that one first.
+
+- It knows more than 100 kinds of errors: of adb and fastboot, of commands on the device, of installing apps, of connections over cable and Wi-Fi, of scrcpy, and of Windows.
+- If the workaround is another command, you hear its name and its page.
+- When a command waits for a device, you hear that at once.
+- When many things fail together, you hear the main reason. The command output has the reason for each one.
+- If the program does not know an error, it repeats the tool's own words, says so, and tells you how to report it. Then the next version can explain it.
+
 ## All pages
 
-Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device and Check-up, there is one page for each subject:
+Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device, Check-up and Uninstall apps, there is one page for each subject:
 
 <!-- pages: start -->
 - **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.
