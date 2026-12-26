@@ -32,7 +32,7 @@ jobs:
       - name: Engine and window tests
         run: python tests/run_all.py
       - name: Real key presses
-        run: python tests/gui/real_keys.py
+        run: python tests/run_gui.py --keys
       - name: Build and self-test
         run: python release/build.py --out "$env:RUNNER_TEMP\out"
       - uses: actions/upload-artifact@v4

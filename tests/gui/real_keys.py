@@ -1,5 +1,5 @@
 """Press every documented key on a real keyboard queue and see that the window reacts. This takes over the keyboard, so it
-only runs on GitHub's test machines, never on a person's PC."""
+only runs on GitHub's test machines, never on a person's PC. Started by: python tests/run_gui.py --keys"""
 import os
 import pathlib
 import sys
@@ -73,6 +73,7 @@ def typist(window):
 
 
 if __name__ == "__main__":
+    sys.stdout = sys.stderr = open(sys.argv[1], "w", encoding="utf-8", buffering=1)
     app = wx.App(redirect=False)
     settings = Settings()
     settings.update(asked_install=True)
