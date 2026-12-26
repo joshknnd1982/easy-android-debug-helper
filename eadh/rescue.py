@@ -136,14 +136,18 @@ def put_setting(sh, key: str, value):
     return sh(f"settings put secure {key} {sh_quote(value)}")
 
 
-def restart_services(sh, services: list, off: list = None):
+def restart_command(services: list, off: list = None) -> str:
     """Switch accessibility services off and on in one device command, so a pulled cable cannot leave them off."""
     empty = ":".join(off or [])
     on = ":".join(services)
-    return sh("trap '' HUP; "
-              f"settings put secure enabled_accessibility_services {sh_quote(empty)}; sleep 1; "
-              f"settings put secure enabled_accessibility_services {sh_quote(on)}; "
-              "settings put secure accessibility_enabled 1", )
+    return ("trap '' HUP; "
+            f"settings put secure enabled_accessibility_services {sh_quote(empty)}; sleep 1; "
+            f"settings put secure enabled_accessibility_services {sh_quote(on)}; "
+            "settings put secure accessibility_enabled 1")
+
+
+def restart_services(sh, services: list, off: list = None):
+    return sh(restart_command(services, off))
 
 
 def reader_to_start(sh, remembered: list = None) -> str:

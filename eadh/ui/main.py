@@ -38,6 +38,10 @@ class Job:
         """Without remembering: for questions, and for taking back."""
         return self.main.adb.shell(command, self.serial)
 
+    def private(self, command, what):
+        """For what is on the person's screen, and for what they type. The log only says what kind of command it was."""
+        return self.main.adb.shell(command, self.serial, private=what)
+
 
 class MainWindow(wx.Dialog):
     def __init__(self, adb=None, settings=None, poll=True, rescue_now=False):
@@ -62,19 +66,23 @@ class MainWindow(wx.Dialog):
     # ----- building ------------------------------------------------------------------------------------------------
 
     def build(self):
+        from .checkup_page import CheckupPage
+        from .notices_page import NoticesPage
         from .pages import AnyPage, ChangesPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
+        from .screen_page import ScreenPage
         outer = wx.BoxSizer(wx.VERTICAL)
         self.device_choice = w.choice(self, outer, "Device", ["No device"])
         self.device_choice.Bind(wx.EVT_CHOICE, lambda e: self.choose_device(self.device_choice.GetSelection()))
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
-        self.pages = [DevicePage(self.book, self), RescuePage(self.book, self), ReaderPage(self.book, self), PermissionPage(self.book, self), SideloadPage(self.book, self), ChangesPage(self.book, self)]
+        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
         self.any_page = self.pages[-1]
         for page in self.pages:
             self.book.AddPage(page, page.title)
+        w.arrange_once(self.book)
         self.book.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self.on_page)
         outer.Add(self.book, 5, wx.EXPAND | wx.ALL, w.GAP)
         self.output = w.reading_box(self, outer, "Command output", 100, 1)

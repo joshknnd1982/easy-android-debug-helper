@@ -1,8 +1,11 @@
 """Labeled controls and small dialogs. A label is always created directly before its control: that is how screen
 readers find the name of a control on Windows, and creation order is also the tab order."""
+import ctypes
+from ctypes import wintypes
+
 import wx
 
-GAP = 6
+GAP, WM_SIZE = 6, 5
 
 
 def labeled(parent, sizer, text, make, proportion=0):
@@ -87,6 +90,17 @@ def set_items(box, items, select=0):
         box.Thaw()
         if items:
             box.SetSelection(max(0, min(select, len(items) - 1)))
+
+
+def arrange_once(book):
+    """Each page that is added to a notebook with rows of tabs leaves a message to arrange all pages again. With this many pages
+    that takes more than a second when the program starts. Only the last of these messages is needed."""
+    message, last, user32 = wintypes.MSG(), None, ctypes.windll.user32
+    handle = ctypes.c_void_p(book.GetHandle())
+    while user32.PeekMessageW(ctypes.byref(message), handle, WM_SIZE, WM_SIZE, 1):
+        last = message.wParam, message.lParam
+    if last:
+        user32.PostMessageW(handle, WM_SIZE, ctypes.c_size_t(last[0]), ctypes.c_ssize_t(last[1]))
 
 
 class Dialog(wx.Dialog):

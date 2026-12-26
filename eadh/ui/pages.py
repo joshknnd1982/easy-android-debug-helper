@@ -582,7 +582,7 @@ class PermissionPage(BasePage):
             else:
                 state = "not granted" if p["name"] in r.requested else "the app does not ask for it"
         else:
-            state = " and ".join(permissions.HOW[h].lower() for h in p["how"])
+            state = " and ".join(permissions.HOW[h] for h in p["how"]).replace(" and This PC can", " and").replace(" and Reserved", " and reserved").replace(" and Given", " and given")
         return permissions.title(p["name"]), state[:1].upper() + state[1:]
 
     def fill(self, announce=False):

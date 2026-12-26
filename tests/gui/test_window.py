@@ -171,7 +171,7 @@ def real_key(w, code):
     pump(seconds=0.02)
 
 
-@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 12, 21, 30])
+@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 24, 33])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
     window.show_page(number)
@@ -201,7 +201,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
         seen.append(window.current.title)
         assert window.FindFocus() is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
-    assert len(set(seen)) == len(window.pages) == 31 and window.current is window.pages[0]
+    assert len(set(seen)) == len(window.pages) == 34 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
     assert window.current is window.pages[-1]
     press(window, wx.WXK_PAGEDOWN, ctrl=True)

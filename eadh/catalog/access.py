@@ -46,7 +46,7 @@ PAGES = [
         C("Bounce keys for a keyboard", "settings put secure accessibility_bounce_keys {ms}", "Android 14 and later.", N("ms", "Milliseconds between two presses, 0 for off", 0)),
         C("Turn animations off", [("shell", "settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")], "Makes a screen reader feel faster."),
         C("Turn animations on", [("shell", "settings put global window_animation_scale 1; settings put global transition_animation_scale 1; settings put global animator_duration_scale 1")]),
-        onoff("Press the power button to end a call", "secure", "incall_power_button_behavior", "On means the power button hangs up."),
+        C("Press the power button to end a call", "settings put secure incall_power_button_behavior {on}", "On means the power button hangs up. Off means it only turns the screen off.", CH("on", "Turn it", [("2", "on"), ("1", "off")])),
     ]),
     Page("tts", "Speech settings", "Speech engine, rate and pitch. In an emergency use the Speech rescue page.", [
         C("List speech engines", "cmd package query-services --brief -a android.intent.action.TTS_SERVICE", "Each line starts with the engine's package name."),

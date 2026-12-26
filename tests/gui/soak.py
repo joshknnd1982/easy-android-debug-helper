@@ -11,6 +11,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1])]
 import conftest  # noqa: E402,F401
 import wx  # noqa: E402
 from fake import FakeAdb, FakePhone  # noqa: E402
+from test_device_tools import NOTES, VIEW  # noqa: E402
 
 from eadh.settings import Settings  # noqa: E402
 from eadh.ui.command_page import CommandPage  # noqa: E402
@@ -32,6 +33,7 @@ def main(seconds=20, folder=""):
     faulthandler.enable(sys.stdout)
     app, rng = wx.App(redirect=False), random.Random(4)
     phone = FakePhone()
+    phone.view, phone.notes = VIEW, NOTES
     window = MainWindow(FakeAdb(phone), Settings(), poll=True)
     window.tell, window.ask = lambda t: None, lambda t: rng.random() < 0.8
     window.Show()
@@ -40,7 +42,7 @@ def main(seconds=20, folder=""):
 
     def step():
         if folder and counts["pages"] == 0:
-            for i in (0, 1, 2, 3, 4, 5, 6, len(window.pages) - 1):
+            for i in (*range(10), len(window.pages) - 1):
                 window.show_page(i)
                 window.current.Update()
                 app.ProcessPendingEvents()

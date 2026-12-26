@@ -253,12 +253,13 @@ class Adb:
             return ["cmd.exe", "/d", "/c", exe, *map(str, args)]
         return [exe, *select, *map(str, args)]
 
-    def stream(self, argv: list, on_text, stop: threading.Event = None, timeout: float = None) -> Result:
-        """Run a command, hand its text to on_text as it comes, and return everything at the end."""
+    def stream(self, argv: list, on_text, stop: threading.Event = None, timeout: float = None, private: str = "") -> Result:
+        """Run a command, hand its text to on_text as it comes, and return everything at the end.
+        private: what the log says in place of the command and its answer, when they hold something personal."""
         if os.path.basename(argv[0]).lower() == "adb.exe":
             self.ensure_server()
         started = time.monotonic()
-        log.info(f"run {argv}")
+        log.info(f"run {private or argv}")
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     creationflags=NO_WINDOW, env=self.env(), cwd=tempfile.gettempdir())
@@ -297,17 +298,17 @@ class Adb:
         if timeout and time.monotonic() - started > timeout and not (stop and stop.is_set()):
             out += "\nerror: the command took too long and was stopped."
             code = code or -2
-        log.info(f"done code={code} in {time.monotonic() - started:.2f}s, {len(out)} characters: {out[:400]!r}")
+        log.info(f"done code={code} in {time.monotonic() - started:.2f}s, {len(out)} characters" + ("" if private else f": {out[:400]!r}"))
         return Result(code, out, argv)
 
-    def run(self, args: list, serial: str = "", tool: str = "adb", timeout: float = 60) -> Result:
+    def run(self, args: list, serial: str = "", tool: str = "adb", timeout: float = 60, private: str = "") -> Result:
         try:
-            return self.stream(self.argv(args, serial, tool), None, None, timeout)
+            return self.stream(self.argv(args, serial, tool), None, None, timeout, private)
         except FileNotFoundError:
             return Result(-1, f"error: {tool} is not installed on this PC.")
 
-    def shell(self, command: str, serial: str = "", timeout: float = 60) -> Result:
-        return self.run(["shell", command], serial, timeout=timeout)
+    def shell(self, command: str, serial: str = "", timeout: float = 60, private: str = "") -> Result:
+        return self.run(["shell", command], serial, timeout=timeout, private=private)
 
     def devices(self) -> list:
         self.ensure_server()

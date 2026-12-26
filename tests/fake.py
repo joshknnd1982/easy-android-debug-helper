@@ -29,6 +29,7 @@ class FakePhone:
         self.ops, self.uid_ops, self.volumes = {}, {}, {3: [9, 15], 10: [0, 15]}
         self.quiet, self.old = set(), False      # who may change Do Not Disturb; an Android before 12
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
+        self.view, self.after_input, self.notes, self.battery = "", None, "", (80, True)      # the screen's text, what a tap does, the notifications, percent and charging
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
             setattr(self, key, value)
@@ -69,8 +70,24 @@ class FakePhone:
         a = shlex.split(text)
         if self.refuse and re.search(self.refuse, text):
             return 255, "Exception occurred while executing 'grant':\njava.lang.SecurityException: grantRuntimePermission: Neither user 2000 nor current process has android.permission.GRANT_RUNTIME_PERMISSIONS.\n"
-        if not a or a[0] in ("trap", "sleep", "input"):
+        if a and a[0] == "input" and self.after_input:
+            self.after_input(self, a[1:])
+        if not a or a[0] in ("trap", "sleep", "input", "rm") or a[:2] in (["cmd", "statusbar"], ["wm", "dismiss-keyguard"]):
             return 0, ""
+        if a[0] == "uiautomator":
+            return 0, "UI hierchary dumped to: /data/local/tmp/eadh_screen.xml\n" if self.view else "ERROR: null root node returned by UiTestAutomationBridge.\n"
+        if a[0] == "cat":
+            return (0, self.view) if self.view else (1, "")
+        if a[0] == "date":
+            return 0, "1800000000\n"
+        if a[:2] == ["dumpsys", "battery"]:
+            return 0, f"Current Battery Service state:\n  AC powered: false\n  USB powered: {str(self.battery[1]).lower()}\n  level: {self.battery[0]}\n  scale: 100\n"
+        if a[:3] == ["dumpsys", "activity", "activities"]:
+            return 0, "    topResumedActivity=ActivityRecord{1a2b u0 com.example.shop/.MainActivity t12}\n"
+        if a[:3] == ["pm", "list", "features"]:
+            return 0, "".join(f"feature:{f}\n" for f in self.features)
+        if a[:3] == ["dumpsys", "notification", "--noredact"]:
+            return 0, self.notes or "Current Notification Manager state:\n"
         if a[0] == "settings":
             table = {"secure": self.secure, "global": self.globals, "system": self.system}[a[2]] if len(a) > 2 else {}
             if a[1] == "get":
@@ -224,7 +241,7 @@ class FakeAdb(Adb):
 
     def __init__(self, *phones, installed=True):
         super().__init__("C:\\fake")
-        self.phones, self.calls, self.installed, self.server_stopped = list(phones), [], installed, False
+        self.phones, self.calls, self.private, self.installed, self.server_stopped = list(phones), [], [], installed, False
 
     @property
     def available(self):
@@ -245,8 +262,10 @@ class FakeAdb(Adb):
     def fastboot_devices(self):
         return [Device(p.serial, "bootloader") for p in self.phones if p.state == "bootloader"]
 
-    def stream(self, argv, on_text, stop=None, timeout=None):
+    def stream(self, argv, on_text, stop=None, timeout=None, private=""):
         self.calls.append(argv)
+        if private:
+            self.private.append((private, argv[-1]))
         args, phone = list(argv[1:]), self.phones[0] if self.phones else None
         if args[:1] == ["-s"]:
             phone = next(p for p in self.phones if p.serial == args[1])
