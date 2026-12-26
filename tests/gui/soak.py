@@ -37,7 +37,7 @@ def main(seconds=20, folder=""):
     window = MainWindow(FakeAdb(phone), Settings(), poll=True)
     window.tell, window.ask = lambda t: None, lambda t: rng.random() < 0.8
     window.Show()
-    counts = {"pages": 0, "commands": 0, "rescues": 0, "unplugged": 0}
+    counts = {"pages": 0, "commands": 0, "rescues": 0, "device pages": 0, "unplugged": 0}
     end = time.monotonic() + seconds
 
     def step():
@@ -60,6 +60,9 @@ def main(seconds=20, folder=""):
             if not page.command.long:
                 page.on_run()
                 counts["commands"] += 1
+        elif dice < 0.9 and hasattr(window.current, "act" if dice < 0.6 else "check" if dice < 0.75 else "copy"):
+            window.current.on_run()
+            counts["device pages"] += 1
         elif dice < 0.94:
             window.rescue_speech()
             counts["rescues"] += 1

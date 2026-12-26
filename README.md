@@ -4,15 +4,18 @@ By Josh Kennedy. Free and open source, MIT License.
 
 Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
 
-It does five things that are hard to do any other way:
+It does eight things that are hard to do any other way:
 
 1. **It gives your phone's screen reader and speech engine full access, without root and without Shizuku.** One button, or F7, turns on every permission and switch that Android accepts from a PC, for any Android screen reader and speech engine.
 2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
 3. **It brings speech back when a phone goes silent.** If you chose a speech engine that does not work, connect the phone and press F9.
 4. **It takes back what it changed.** The program remembers how your device was. Ctrl+Shift+Z puts it all back, so you can start over.
 5. **It installs one app, many apps, or a whole folder of apps at once.**
+6. **It explains every Android permission in plain English, when you ask.** All 1569 are in one list. Press Ctrl+E to hear what the selected one does.
+7. **It lets you use the device from your PC when it does not speak or its touch screen is broken.** The Device screen page reads what is on the screen into a list. Enter taps the selected item. You can also type, scroll and unlock the device. Another page reads the notifications.
+8. **It checks whether speech, sound and the screen reader are in order**, puts right what is not, and takes your accessibility settings to a new phone.
 
-It also puts more than 500 adb, shell and fastboot commands on pages, by subject, and lists every Android permission. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
+It also puts more than 500 adb, shell and fastboot commands on pages, by subject. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 
 - [Download the newest version](https://github.com/joshknnd1982/easy-android-debug-helper/releases/latest)
 - [What is new: the changelog](CHANGELOG.md)
@@ -247,13 +250,44 @@ Add one file, several files, or a folder with all folders inside it, and press I
 
 ## Permissions
 
-Every permission in Android 17, 1569 in all, with cars and health data included, in categories. Screen reader essentials come first. For each permission you hear what it does, its name on the phone, and whether a PC can grant it, whether Android gives it automatically, or whether it is reserved for the system.
+Every permission in Android 17, 1569 in all, with cars and health data included, in categories. Screen reader essentials come first. They are in a list with two columns: the name, and whether this PC can grant it, whether Android gives it automatically, or whether it is reserved for the system. Type the first letters of a name to go to it.
 
-Choose an app to see which permissions it asks for and which it has. Grant or revoke one, or grant a whole list. The program can also read the extra permissions that only your device has.
+**What does it do?** Every permission has an explanation in plain English, written for this program. You only hear it when you want it:
+
+- Press **Ctrl+E** in the list. The explanation is spoken and you stay where you are.
+- Or press Tab once. You are then in the field What this permission does, and can read it with the arrow keys. Android's own name and technical text come after the explanation.
+
+The search field looks in the explanations too. For example, braille finds the Bluetooth permission that a braille display needs. Ctrl+E also explains commands and access on the other pages.
+
+Choose an app to see which permissions it asks for and which it has. Grant or revoke one, or grant a whole list. **Which apps have this** shows every app on your device that has the selected permission, for example all apps that may use the microphone. The program can also read the extra permissions that only your device has.
+
+## Device screen
+
+This page is for a device that does not speak, has a broken touch screen, or has a button that your screen reader cannot name. Press Read the screen. Everything on the screen comes into a list on your PC, in the order in which a screen reader would read it: the name first, then what it is, for example button, switch or edit box, and whether it is on or off.
+
+- **Enter** taps the selected item. There are also buttons for a long press, scrolling, Back and Home, and a list with other keys, for example Recent apps, Open the notifications, and the arrows and OK of a remote control. After each step the screen is read again.
+- **Type** writes text into the selected edit box. Android lets a PC type only the letters, digits and signs of an English keyboard.
+- **Unlock** wakes the device and types your PIN or password once. The program does not keep it. A pattern cannot be typed.
+- Under Show you can choose only what can be tapped, only text, only edit boxes, or only **buttons without a name**.
+- **Save a report for the app's maker** writes a text file with the buttons that have no name on this screen, so that the maker of the app can repair them. Nothing else from your screen is in that file.
+
+While the screen is read, Android itself pauses the screen reader on the device for a few seconds and then starts it again. If it does not come back, press F9.
+
+## Notifications on the device
+
+Reads the notifications of the device into a list, the newest first, with the app and the time. Enter copies the text, for example a login code, so that you can paste it on your PC.
+
+## Check-up
+
+Press Check the device. The program looks at the speech engine, the screen reader, the volume key shortcut, volumes and sound balance, Do Not Disturb, the battery saver, how long messages stay on the screen, when the screen locks, animations, and more. Problems come first in the list, then tips, then what is fine. A field after the list explains the selected line and says what the fix does.
+
+Enter fixes the selected line, after a question. **Fix all problems** leaves the tips alone, because they are a matter of taste. Ctrl+Shift+Z takes the fixes back; for the two where that is not possible, the text says so.
+
+**A new phone?** Save the accessibility settings of the old phone to a file, connect the new phone, and put the settings from the file on it: speech engine, speed and pitch, which accessibility services are on, the volume key shortcut, text size and similar settings. Install the same screen reader and speech engine on the new phone first. What a screen reader stores itself, such as its gestures and labels, is not in the file.
 
 ## All pages
 
-Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps and Take back changes, there is one page for each subject:
+Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device and Check-up, there is one page for each subject:
 
 <!-- pages: start -->
 - **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page.
@@ -326,7 +360,7 @@ The program has no voice of its own. It speaks through NVDA, JAWS, or the Window
 
 ## Privacy
 
-The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. It stays on your PC unless you send it yourself.
+The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. What the Device screen and Notifications pages read, and what you type there, is never written into the log, the command output or a problem report. It stays on your PC unless you send it yourself.
 
 ## Safety
 

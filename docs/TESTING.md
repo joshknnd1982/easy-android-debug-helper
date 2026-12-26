@@ -8,6 +8,8 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 
 - **Engine tests.** A simulated phone answers like Android does. It checks speech rescue and its undo, the setup of a new screen reader and speech engine, also when Android blocks it, the app crashes, or the app is no screen reader at all, the volume key shortcut after each of these, all kinds of screen reader access, sideloading of single, split and bundled apps, devices that wait for permission, tool downloads with a wrong checksum, and that the log hides private things.
 - **Tests for full access and taking back.** The simulated phone gets full access and more changes, then everything is taken back, and its whole state must be exactly as before. Also: the first state counts after several setups, speech is on before anything is taken away, the old screen reader was removed or does not start, the cable is pulled in the middle, Android refuses, the person stops, the program was closed in between, the phone was erased, and the record file is damaged. Every kind of access that the program can give must be one it can take back.
+- **Tests for the device pages.** A sample screen must come out in the order, with the names and states that a screen reader would give; a tap must miss other buttons; passwords, PINs, texts and notifications must not reach the log or the command output. The check-up must change nothing while it looks, every fix must work, and each must be one that can be taken back, or say so. A strange settings file must do no harm.
+- **Permission explanations.** Every permission has one, no two are the same, and none has technical words.
 - **Command tests.** Every command that Google's adb and fastboot name in their own help is in the program. Every command that can delete something asks first.
 - **Instruction tests.** For every device, connection and screen reader, the steps are complete, use the right gestures or remote control buttons, and hold no words that need sight.
 - **Window tests.** Every control on all pages gets its name through the interface that screen readers use, and it is the same as its label. The real Tab key reaches every control in reading order. Every documented key does what the Help window says.
@@ -27,7 +29,12 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - Who may read notifications and change Do Not Disturb is asked from the notification service, because Android 12 and later do not write all of it into the settings.
 - The hidden functions setting, Data Saver exceptions by app number, the order in which an app switch is reported for the app and for its number, which permissions the shell may give and take, that Android ends an app when a permission is taken away, and that it starts an accessibility service again afterwards.
 
+- What uiautomator writes, its error texts, and that it pauses accessibility services while it reads; the form of the notification list; the names and values of the settings that the check-up reads.
+- The 1569 explanations: those of all permissions that a PC can grant were read a second time, one by one. Of those that only the system uses, a sample was read again. Android describes some of these so briefly that the explanation cannot say more than the name does.
+
 ## Not tested
+
+- Tapping, scrolling, typing and unlocking from the Device screen page on a real device. In particular: that a tap from the PC works at once while a screen reader with explore by touch is on. This is how Android's source is understood, but nobody has tried it here.
 
 - Any real phone, tablet, TV, box, watch, car or headset.
 - Speech output with JAWS. JAWS was not on the test PC. The connection it uses was tested with another Windows part.

@@ -25,3 +25,11 @@
 23. **Some things stay when they carry the speech.** The switches that let a sideloaded screen reader be on, and a speech volume that was 0 before. The program says which ones.
 24. **Taking back never cuts the connection.** Over Wi-Fi, wireless debugging stays on, because otherwise nobody could ask whether the device still speaks, or start the rescue. With a cable it goes back as the last thing.
 25. **Installed apps are only removed when the person checks the box.** Removing an app deletes its data.
+26. **Explanations of permissions wait until they are asked for.** Going through a long list must stay fast. So moving speaks only the name and what the PC can do; Ctrl+E or one Tab gives the rest.
+27. **The explanations are written for this program, one for each permission.** Android's own texts are for programmers, and many permissions have none. For permissions that only the system uses, the explanation rests on Android's own text and name.
+28. **The screen is read with Android's own uiautomator.** Nothing has to be installed on the device. The price: Android pauses the screen reader while it reads. The page says so before it happens. The short form is used, because it leaves out the same decoration that a screen reader leaves out.
+29. **A tap goes to a place where no other button is.** Many list rows have a switch inside. The middle of the row can belong to the switch.
+30. **A password is never shown, even when Android gives it.** The list only says that the field is filled in.
+31. **The PIN is typed once and forgotten.** The field is emptied at once, and nothing is tried twice, because a device locks for longer after several wrong ones. The program does not claim that the device is unlocked; it reads the screen again.
+32. **The check-up divides problems and tips.** Fix all does only the problems. A tip can be against what somebody likes, for example ending calls with the power button.
+33. **A settings file may only hold known settings.** Everything else in it is ignored, and the present screen reader stays on when the one in the file is not on the device.

@@ -65,6 +65,19 @@ A Windows program, written in Python with wxPython, that puts `adb` and related 
 - Nothing may depend on seeing the screen. A test goes through all devices, connections and screen readers and looks for such words.
 - Gestures come from Google's TalkBack help and SandFly's user guide. Where a gesture could not be confirmed, the text says that the screen reader may differ.
 
+### Added by the owner: every permission explained on request
+
+- One explanation in plain English for each permission, kept in `eadh/data/plain.json`. It says what an app can do with it, and what that means for the person, without technical words. A test makes sure that none is missing, doubled or technical.
+- Never spoken by itself. Ctrl+E speaks it; the read-only field after the list holds it.
+- All permissions are in a list view with columns, the standard Windows control.
+
+### Added by the owner: more help for blind Android users
+
+- **Device screen**: the screen as a list, in screen reader order, with tapping, scrolling, typing and unlocking from the PC. Buttons without a name can be reported to the app's maker.
+- **Notifications on the device**: read and copy them on the PC.
+- **Check-up**: problems, tips and what is fine, with fixes that can be taken back. Accessibility settings can be saved to a file and put on another device.
+- What is on the screen, in the notifications or typed there is private. It uses its own way to the device that writes nothing into the log or the command output. A test looks for it.
+
 ### r5: sideload one, many or a folder
 
 - One list. Add files, add a folder, add subfolders. Install everything with one button.
