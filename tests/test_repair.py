@@ -3,7 +3,7 @@ import re
 
 from fake import FakeAdb, FakePhone
 
-from eadh import catalog, errors, repair
+from eadh import catalog, errors, newreader, repair, screenreader
 from eadh.catalog.core import build
 
 GOOGLE, TALKBACK = "com.google.android.tts", "com.google.android.marvin.talkback"
@@ -14,6 +14,10 @@ def connect(**more):
     phone.secure["tts_default_synth"] = GOOGLE
     adb = FakeAdb(phone)
     return phone, lambda c: adb.shell(c, phone.serial)
+
+
+def reader(phone):
+    return [screenreader.full_component(s) for s in screenreader.split_services(phone.secure["enabled_accessibility_services"])]
 
 
 def words(result):
@@ -77,3 +81,24 @@ def test_the_cache_of_one_app_never_costs_its_data():
     (tool, (text,)), = build(c, {"package": "com.example.game", "user": ""})
     assert tool == "shell" and re.match(r'if \[ "\$\(getprop ro\.build\.version\.sdk\)" -ge 33 \]; then timeout 20 pm clear --cache-only +com\.example\.game; else echo ', text)
     assert "nothing was deleted" in errors.tell("Error: clearing only the cache needs Android 13", 1) and "one app" in errors.tell("", 124)
+
+
+def test_a_pulled_cable_while_a_reader_is_reset_costs_no_speech(monkeypatch):
+    """Only the one command that deletes the settings reaches the device. The screen reader is on all the same."""
+    monkeypatch.setattr(newreader, "WAIT", 0)
+    phone, sh = connect()
+    before = reader(phone)
+
+    def cable(command):
+        if any("pm clear" in c for c in phone.log):
+            return type(sh("true"))(1, "error: device 'PHONE1' not found")
+        return sh(command)
+    newreader.fresh_reader(cable, TALKBACK)
+    assert reader(phone) == before
+
+
+def test_a_refused_reset_leaves_the_reader_on():
+    phone, sh = connect(refuse="pm clear")
+    before = reader(phone)
+    ok, text = newreader.fresh_reader(sh, TALKBACK)
+    assert not ok and errors.DO in text and reader(phone) == before

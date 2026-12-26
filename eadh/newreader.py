@@ -85,11 +85,13 @@ def back(sh, before: list, undo: dict) -> None:
     rescue.put_shortcut_back(sh, undo)
 
 
-def _clean(sh, app) -> str:
-    """Delete an app's data and give it the same access again. Returns "" or the reason why it did not work."""
+def _clean(sh, app, services=()) -> str:
+    """Delete an app's data and give it the same access again. Returns "" or the reason why it did not work.
+    services are turned on again in the same device command, so a pulled cable cannot leave the device silent."""
     package = app.package
     granted, ops, others = set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
-    r = sh(f"pm clear {sh_quote(package)}")
+    clear = f"pm clear {sh_quote(package)}"
+    r = sh(f"trap '' HUP; {clear}; {rescue.restart_command(services)}" if services else clear)
     if looks_failed(r.code, r.out) or "Success" not in r.out:
         return r.why
     app.refresh()
@@ -125,7 +127,7 @@ def fresh_reader(sh, package: str, report=None) -> tuple:
     services = screenreader.enabled_services(sh)
     if not app.refresh() or not services:
         return False, f"{name} is not on. What you can do: press F9 to turn a screen reader on, then try again."
-    reason = _clean(sh, app)
+    reason = _clean(sh, app, services)
     rescue.restart_services(sh, services)
     if reason:
         return False, f"The settings of {name} were not reset. {reason}"

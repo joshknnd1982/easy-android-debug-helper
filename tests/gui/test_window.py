@@ -3,6 +3,7 @@ Windows interface that screen readers use (MSAA)."""
 import ctypes
 import os
 import pathlib
+import re
 import time
 
 import comtypes
@@ -894,7 +895,7 @@ def test_speech_that_cannot_be_understood(window, monkeypatch):
     assert "speech rate was 600 percent" in window.output.GetValue()
     assert pump(lambda: len(answers) == 0 and window.job is None, 12)
     assert "Can you understand" in window.asked[0] and "Reset TalkBack now?" in window.asked[1] and "Can you understand" in window.asked[2]
-    assert any(c == "pm clear com.google.android.marvin.talkback" for c in phone.log) and talkback["granted"] == {right}
+    assert any(re.match(r"trap '' HUP; pm clear com\.google\.android\.marvin\.talkback; .*enabled_accessibility_services", c) for c in phone.log) and talkback["granted"] == {right}
     assert "talkback" in phone.secure["enabled_accessibility_services"].lower()
     window.show_page(1)
     answers.append(True)
