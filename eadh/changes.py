@@ -132,7 +132,7 @@ class State:
     """The device as it is now. Every question is asked once."""
 
     def __init__(self, sh):
-        self.sh, self.answers, self.ops = sh, {}, {}
+        self.sh, self.answers, self.ops, self.notifications = sh, {}, {}, None
 
     def ask(self, command: str) -> str:
         if command not in self.answers:
@@ -185,11 +185,13 @@ class State:
                 if key[1] in re.findall(r"\b\d+\b", self.ask(f"cmd netpolicy list restrict-background-{color}list")):
                     return color
             return "none"
-        if kind == "listener":
-            allowed = self.ask("settings get secure enabled_notification_listeners")
-            return key[1] in [full_component(c) for c in split_services(allowed)]
-        if kind == "dnd":
-            return key[1] in self.ask("settings get secure enabled_notification_policy_access_packages").strip().split(":")
+        if kind in ("listener", "dnd"):
+            if self.notifications is None:
+                self.notifications = screenreader.notification_access(self.sh)
+            allowed = self.notifications[kind]
+            if allowed is None:
+                raise Unknown("the device did not say who may do this")
+            return key[1] in allowed
         if kind == "volume":
             found = rescue._volume(self.sh, int(key[1]))
             if not found:

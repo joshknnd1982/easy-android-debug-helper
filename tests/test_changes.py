@@ -44,7 +44,7 @@ class Bench:
         """Everything on the phone that counts. A switch that is default is the same as one that was never set."""
         p = self.phone
         same = lambda k, v: ":".join(screenreader.full_component(s) for s in v.split(":")) if k == changes.SERVICES else v      # noqa: E731
-        return copy.deepcopy({"secure": {k: same(k, v) for k, v in p.secure.items() if v}, "global": p.globals, "system": p.system, "battery": p.whitelist, "data": p.data, "screen": p.screen,
+        return copy.deepcopy({"secure": {k: same(k, v) for k, v in p.secure.items() if v}, "global": p.globals, "system": p.system, "battery": p.whitelist, "listeners": p.listeners, "quiet": p.quiet, "data": p.data, "screen": p.screen,
                               "ops": {k: v for t in (p.ops, p.uid_ops) for k, v in t.items() if v != "default"}, "volumes": p.volumes,
                               "granted": {n: x.get("granted") or set() for n, x in p.packages.items()}, "state": {n: x.get("state", "ready") for n, x in p.packages.items()}})
 
@@ -135,6 +135,28 @@ def test_everything_comes_back_exactly(bench):
     assert bench.picture() == before
     assert "TalkBack is on" in r.summary and not bench.items and "changes taken back" in r.summary
     assert bench.back().summary == "Nothing had to be put back."
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_notification_and_do_not_disturb_access(bench, old):
+    """Newer Android versions do not write these into the settings any more, so the notification service is asked."""
+    phone = bench.phone
+    phone.old = old
+    phone.packages[SANDFLY]["requested"].add(PERM + "ACCESS_NOTIFICATION_POLICY")
+    bench.raw("cmd notification allow_dnd com.example.game")                # not ours: it stays
+    before = bench.picture()
+    newreader.set_up(bench.job(), SANDFLY, full=True)
+    reader = screenreader.Reader(bench.raw, SANDFLY)
+    reader.refresh()
+    state = {p.key: reader.state(p) for p in screenreader.POWERS if p.key in ("dnd", "listener")}
+    assert state == {"dnd": True, "listener": True} and SANDFLY in phone.quiet
+    lines = [g.text for g in changes.rows(changes.pending(bench.raw, bench.items), bench.items)]
+    assert "SandFly: Control Do Not Disturb, was off, is on" in lines and "SandFly: Read notifications, was off, is on" in lines
+    assert bench.back().ok and not phone.listeners and phone.quiet == {"com.example.game"}
+    after = bench.picture()
+    for p in (before, after):                                               # an empty list is the same as none
+        p["secure"].pop("enabled_notification_listeners", None)
+    assert after == before
 
 
 def test_the_first_state_counts_and_not_the_one_in_between(bench):

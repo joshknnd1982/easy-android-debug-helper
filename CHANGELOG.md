@@ -10,6 +10,7 @@ What is new in each version, newest first.
 - **New: reset one app.** For access that version 1.0.1 or older gave, because it was not written down. How to test: on the Take back changes page press Reset one app and choose your screen reader. You hear how many rights were taken away. It still speaks.
 - **New: two more kinds of access.** Use the internet while Data Saver is on, and open its own windows at any time, on Android 14 and later. How to test: on the Screen reader access page both are in the list, with on or off.
 - **Better: Turn on everything gives more.** Rights that Android keeps as a switch, not as a permission, are now turned on for every such right the app asks for. Shizuku is no longer mentioned when it is not installed. How to test: press Turn on everything on the Screen reader access page and read the command output with F6.
+- **Fixed: Control Do Not Disturb always said off on Android 12 and later.** The access was given, but these versions do not write it where the program looked. Now it asks Android's notification service. How to test: on the Screen reader access page choose an app that asks for this access and turn it on. The item says on.
 
 ## 1.0.1, 2026-12-26
 
