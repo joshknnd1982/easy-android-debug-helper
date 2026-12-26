@@ -5,7 +5,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, catalog, device, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, device, keys, log, newreader, paths, rescue, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, explain, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
@@ -46,8 +46,7 @@ class MainWindow(wx.Dialog):
         self.build()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.Bind(wx.EVT_CLOSE, self.on_close)
-        self.flush_timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, lambda e: self.flush(), self.flush_timer)
+        self.flush_timer = w.Timer(self, self.flush)
         self.wake, self.poll_thread = threading.Event(), None
         if poll:
             self.poll_thread = threading.Thread(target=self.poll, daemon=True, name="devices")
@@ -496,8 +495,8 @@ class MainWindow(wx.Dialog):
 
     # ----- a new screen reader or speech engine --------------------------------------------------------------------
 
-    def set_up(self, new=()):
-        """Offer to set up a screen reader and a speech engine. new holds the packages that were just installed."""
+    def set_up(self, new=None):
+        """Offer to set up a screen reader and a speech engine. new holds what was just installed: {package: its files}."""
         if self.job or not self.ready():
             if self.job:
                 self.say(f"{self.job.title} is still running. Press Escape to stop it.")
@@ -507,19 +506,26 @@ class MainWindow(wx.Dialog):
         def show(found):
             if not found or self.job:
                 return
-            if new and not set(new) & {*found["readers"], *found["engines"]}:
-                return                                  # ordinary apps: nothing to set up
-            answer = self.ask_setup(found, set(new))
+            if new and not found["new"]:
+                return                                  # ordinary apps, or a password manager and the like: nothing to set up
+            answer = self.ask_setup(found, found["new"])
             if answer:
                 self.start_setup(serial, *answer)
         if not new:
             self.say("Looking for screen readers and speech engines")
-        self.background(lambda: newreader.look(lambda c: self.adb.shell(c, serial)), show)
+
+        def work():
+            found = newreader.look(lambda c: self.adb.shell(c, serial))
+            found["known"] |= {p for p, files in (new or {}).items() if p in found["readers"] and any(apkinfo.is_screen_reader(f) for f in files)}
+            found["new"] = {p for p in new or {} if p in found["engines"] or p in found["known"]}
+            return found
+        self.background(work, show)
 
     def ask_setup(self, found, new):
         """Returns (reader, engine, open its app) or None."""
         keep = "Keep the present one"
-        readers = sorted(found["readers"], key=lambda p: p not in new)
+        fresh = new & found["known"]
+        readers = sorted(found["readers"], key=lambda p: p not in fresh)
         engines = sorted(found["engines"], key=lambda p: p not in new)
 
         def rows(packages, name, on):
@@ -527,7 +533,7 @@ class MainWindow(wx.Dialog):
         with w.Dialog(self, "Set up a screen reader and speech engine", (620, 330)) as d:
             w.reading_box(d, d.box, "What happens", 90, 1, "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
                           "so you do not have to allow anything on the device. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
-            reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in new else 0)
+            reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in fresh else 0)
             engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, [found["engine"]]), 1 if engines and engines[0] in new else 0)
             app = w.check(d, d.box, "Open the new screen reader's app when finished", True)
             d.finish(first=reader)
@@ -614,6 +620,7 @@ class MainWindow(wx.Dialog):
 
     def on_key(self, event):
         code, ctrl, shift, alt = event.GetKeyCode(), event.ControlDown(), event.ShiftDown(), event.AltDown()
+        code = {wx.WXK_NUMPAD_PAGEDOWN: wx.WXK_PAGEDOWN, wx.WXK_NUMPAD_PAGEUP: wx.WXK_PAGEUP}.get(code, code)       # the same keys on the number pad
         action, focus = None, self.FindFocus()
         if not alt and not ctrl and not shift:
             action = {wx.WXK_ESCAPE: self.stop, wx.WXK_F1: self.help, wx.WXK_F2: self.say_status, wx.WXK_F5: self.refresh_all,

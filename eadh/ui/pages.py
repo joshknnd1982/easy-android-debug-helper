@@ -548,8 +548,7 @@ class PermissionPage(BasePage):
         self.filter.Bind(wx.EVT_TEXT, lambda e: self.fill(True))
         self.list.Bind(wx.EVT_LISTBOX, lambda e: self.describe())
         self.app.Bind(wx.EVT_TEXT, lambda e: self.forget())
-        self.timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, lambda e: self.main.say(f"{len(self.shown_now)} permissions"), self.timer)
+        self.timer = w.Timer(self, lambda: self.main.say(f"{len(self.shown_now)} permissions"))
         self.fill()
 
     def shown(self):
@@ -823,7 +822,7 @@ class SideloadPage(BasePage):
                 if page.built and isinstance(page, (ReaderPage, RescuePage)):
                     page.device_changed()
             self.fill()
-            new = [j.package for j in jobs if j.status == "installed" and j.package]
+            new = {j.package: j.files for j in jobs if j.status == "installed" and j.package}
             if new and self.after.GetValue():
                 main.set_up(new)
         main.start_job(f"Installing {len(jobs)} app{'s' if len(jobs) != 1 else ''}", work, done)

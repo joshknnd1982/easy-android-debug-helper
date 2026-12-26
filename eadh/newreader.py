@@ -30,17 +30,24 @@ def engine_name(package: str) -> str:
 
 
 def look(sh) -> dict:
-    """What the device has: {'readers': accessibility packages, 'engines': speech engines, 'on': running ones, 'engine': default}"""
+    """What the device has: {'readers': accessibility packages, 'known': those that are screen readers by their name,
+    'engines': speech engines, 'on': running ones, 'engine': default}"""
     services = screenreader.accessibility_services(sh)
     packages = sorted({s.split("/")[0] for s in services},
                       key=lambda p: (not any(screenreader.is_reader(s) for s in services if s.startswith(p + "/")), reader_name(p).lower()))
-    return {"readers": packages, "engines": [e.package for e in rescue.engines(sh) if e.state == "ready"],
+    return {"readers": packages, "known": {s.split("/")[0] for s in services if screenreader.is_reader(s)}, "engines": [e.package for e in rescue.engines(sh) if e.state == "ready"],
             "on": [s.split("/")[0] for s in screenreader.enabled_services(sh)], "engine": rescue.current_engine(sh)}
 
 
 def is_running(sh, component: str) -> bool:
     """True when the service has a living process, not only an entry in the settings."""
     return bool(re.search(r"\bapp=ProcessRecord", sh(f"dumpsys activity services {sh_quote(component)}").out))
+
+
+def talkers(sh) -> list:
+    """The running accessibility services as Android describes them: (description, True when it can be a screen reader)."""
+    found = re.findall(r"Service\[label=(.*?), feedbackType\[(.*?)\], capabilities=(\d+)", sh("dumpsys accessibility").out)
+    return [((label, feedback, able), "SPOKEN" in feedback or bool(int(able) & 2)) for label, feedback, able in found]      # 2 = explore by touch
 
 
 def why_not(sh, component: str) -> str:
@@ -78,6 +85,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     tell = report or (lambda text: None)
     result.undo = rescue.read_settings(sh)
     result.undo["volumes"] = {}
+    ran_before = {who for who, _talks in talkers(sh)}
     before = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
     words = []
 
@@ -126,6 +134,11 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
             back(sh, before)
             old = " and ".join(reader_name(s) for s in before if screenreader.is_reader(s))
             result.summary = " ".join([f"{reader_name(reader)} did not start. {reason}", f"{old} is on again." if old else "", *words]).replace("  ", " ").strip()
+            return result
+        new = [talks for who, talks in talkers(sh) if who not in ran_before]
+        if new and not any(new):
+            back(sh, before)
+            result.summary = " ".join([f"{reader_name(reader)} runs, but it is not a screen reader: it does not speak and does not use explore by touch. The accessibility services are as they were before.", *words])
             return result
         refused = sum(not ok for ok, _t in results)
         words.append(f"{reader_name(reader)} is running and has {len(results) - refused} kinds of access." + (f" {refused} were refused; the command output has the reasons." if refused else ""))

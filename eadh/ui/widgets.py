@@ -29,6 +29,20 @@ def reading_box(parent, sizer, label, height=70, proportion=0, value=""):
     return box
 
 
+class Timer(wx.Timer):
+    """Calls action, until its window is gone. A plain wx.Timer(window) that is still waiting when its window closes
+    sends its event to memory that is no longer a window, and that ends the whole program."""
+    def __init__(self, window, action):
+        super().__init__()
+        self.window, self.action = window, action
+
+    def Notify(self):
+        if self.window:                     # false as soon as wx has destroyed the window
+            self.action()
+        else:
+            self.Stop()
+
+
 def _no_selection(box):
     if box and box.GetSelection()[0] != box.GetSelection()[1]:
         box.SetInsertionPoint(0)
@@ -108,8 +122,7 @@ class Picker(Dialog):
         self.query.Bind(wx.EVT_TEXT, lambda e: self.fill(True))
         self.query.Bind(wx.EVT_KEY_DOWN, self.on_key)
         self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.EndModal(wx.ID_OK))
-        self.timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, lambda e: self.say(f"{len(self.shown)} found" if self.shown else "nothing found"), self.timer)
+        self.timer = Timer(self, lambda: self.say(f"{len(self.shown)} found" if self.shown else "nothing found"))
         self.Bind(wx.EVT_BUTTON, self.on_ok, id=wx.ID_OK)
         self.fill(False)
         values = [v for v, _t in self.shown]

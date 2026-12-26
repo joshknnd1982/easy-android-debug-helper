@@ -210,6 +210,20 @@ def test_a_reader_that_does_not_start_gives_the_old_one_back(quick, blocked, mod
     assert phone.secure["enabled_accessibility_services"] == before
 
 
+def test_a_password_manager_never_replaces_the_screen_reader(quick, tmp_path):
+    phone, _a, sh = connect()
+    phone.packages["com.pass.words"] = dict(system=False, a11y=".FillService", speaks=False)
+    before = phone.secure["enabled_accessibility_services"]
+    r = newreader.set_up(sh, "com.pass.words")
+    assert not r.ok and "not a screen reader" in r.summary and phone.secure["enabled_accessibility_services"] == before
+    assert "com.pass.words" not in newreader.look(sh)["known"]
+    assert not apkinfo.is_screen_reader(make_apk(tmp_path / "p.apk", "com.pass.words", touch=False)) and not apkinfo.is_screen_reader(make_apk(tmp_path / "g.apk", "a.game"))
+    new = make_apk(tmp_path / "r.apk", "org.new.thing", touch=True)
+    with zipfile.ZipFile(tmp_path / "r.apks", "w") as z:
+        z.write(new, "base.apk")
+    assert apkinfo.is_screen_reader(new) and apkinfo.is_screen_reader(str(tmp_path / "r.apks")) and not apkinfo.is_screen_reader(__file__)
+
+
 TALKBACK = "com.google.android.marvin.talkback"
 SELECT = TALKBACK + "/com.google.android.accessibility.selecttospeak.SelectToSpeakService"
 

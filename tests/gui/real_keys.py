@@ -26,13 +26,17 @@ VK = {wx.WXK_TAB: win32con.VK_TAB, wx.WXK_PAGEDOWN: win32con.VK_NEXT, wx.WXK_PAG
 hits, problems, focus = [], [], []
 
 
-def key(code, ctrl=False, shift=False):
+EXTENDED = (win32con.VK_NEXT, win32con.VK_PRIOR)            # without this flag Windows takes them for the keys on the number pad
+
+
+def key(code, ctrl=False, shift=False, pad=False):
     vk = VK.get(code) or (win32con.VK_F1 + code - wx.WXK_F1 if wx.WXK_F1 <= code <= wx.WXK_F12 else code)
     held = [k for k, on in ((win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift)) if on]
+    flag = win32con.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED and not pad else 0
     for k in [*held, vk]:
-        win32api.keybd_event(k, 0, 0, 0)
+        win32api.keybd_event(k, 0, flag if k == vk else 0, 0)
     for k in [vk, *reversed(held)]:
-        win32api.keybd_event(k, 0, win32con.KEYEVENTF_KEYUP, 0)
+        win32api.keybd_event(k, 0, win32con.KEYEVENTF_KEYUP | (flag if k == vk else 0), 0)
     time.sleep(0.25)
 
 
@@ -52,10 +56,11 @@ def typist(window):
         problems.append(f"the window is not in front, but {win32gui.GetWindowText(front)!r}")
     for name, ways in PRESS.items():
         for code, ctrl, shift in ways:
-            hits.clear()
-            key(code, ctrl, shift)
-            if name != "devices" and hits != [METHOD.get(name, "on_run")]:
-                problems.append(f"{name}: {code} gave {hits}")
+            for pad in (False, True) if code in (wx.WXK_PAGEDOWN, wx.WXK_PAGEUP) else (False,):
+                hits.clear()
+                key(code, ctrl, shift, pad)
+                if name != "devices" and hits != [METHOD.get(name, "on_run")]:
+                    problems.append(f"{name}: {code} {'on the number pad ' if pad else ''}gave {hits}")
     wx.CallAfter(window.device_choice.SetFocus)
     time.sleep(0.3)
     for _ in range(12):                                    # Tab goes round

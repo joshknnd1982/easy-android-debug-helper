@@ -104,7 +104,11 @@ class FakePhone:
             return 0, f"  * ServiceRecord{{1a2b u0 {a[3]}}}\n    app=ProcessRecord{{9f 1234:{package}/u0a1}}\n" if alive else "  (nothing)\n"
         if a[:2] == ["dumpsys", "accessibility"]:
             crashed = [f"{{{n}/{p['a11y'][0] if isinstance(p['a11y'], list) else p['a11y']}}}" for n, p in self.packages.items() if p.get("blocked") == "crash"]
-            return 0, "User state[\n     Bound services:{}\n     Crashed services:{" + ", ".join(crashed) + "}\n]\n"
+            on = {s.split("/")[0]: s for s in self.secure.get("enabled_accessibility_services", "").split(":") if s}
+            bound = [f"Service[label={self.packages[n].get('label', n)}, feedbackType[{'FEEDBACK_SPOKEN' if self.packages[n].get('speaks', True) else 'FEEDBACK_GENERIC'}], "
+                     f"capabilities={3 if self.packages[n].get('speaks', True) else 1}, eventTypes=TYPES_ALL_MASK, notificationTimeout=0, requestA11yBtn=false]"
+                     for n in on if n in self.packages and not self.packages[n].get("blocked")]
+            return 0, "User state[\n     Bound services:{" + ", ".join(bound) + "}\n     Crashed services:{" + ", ".join(crashed) + "}\n]\n"
         if a[0] == "dpm":
             return 0, "no owners\n"
         if a[0] == "monkey":
@@ -212,7 +216,24 @@ class FakeAdb(Adb):
 
 def manifest(package, version=1, name="1.0", split="", permissions=()):
     """A binary AndroidManifest.xml like the ones in real app files."""
-    strings, resources = ["versionCode", "versionName", "name"], [0x0101021B, 0x0101021C, 0x01010003]
+    def build(tag, ns):
+        top = [(ns, "versionCode", version), (ns, "versionName", name), (-1, "package", package)]
+        if split:
+            top.append((-1, "split", split))
+        yield tag(0x0102, "manifest", top)
+        for p in permissions:
+            yield tag(0x0102, "uses-permission", [(ns, "name", p)]) + tag(0x0103, "uses-permission")
+        yield tag(0x0103, "manifest")
+    return binary_xml(build)
+
+
+def service_config(touch):
+    """The file in which an accessibility service says what it does."""
+    return binary_xml(lambda tag, ns: [tag(0x0102, "accessibility-service", [(ns, "canRequestTouchExplorationMode", -1 if touch else 0)]), tag(0x0103, "accessibility-service")])
+
+
+def binary_xml(build):
+    strings, resources = ["versionCode", "versionName", "name", "canRequestTouchExplorationMode"], [0x0101021B, 0x0101021C, 0x01010003, 0x010103D7]
 
     def s(text):
         if text not in strings:
@@ -220,7 +241,6 @@ def manifest(package, version=1, name="1.0", split="", permissions=()):
         return strings.index(text)
 
     ns = s("http://schemas.android.com/apk/res/android")
-    body = b""
 
     def tag(kind, element, attributes=()):
         head = struct.pack("<II", 1, 0xFFFFFFFF)
@@ -228,20 +248,14 @@ def manifest(package, version=1, name="1.0", split="", permissions=()):
             data = struct.pack("<iIHHHHHH", -1, s(element), 20, 20, len(attributes), 0, 0, 0)
             for space, key, value in attributes:
                 if isinstance(value, int):
-                    data += struct.pack("<iIiHBBI", space, s(key), -1, 8, 0, 0x10, value)
+                    data += struct.pack("<iIiHBBi", space, s(key), -1, 8, 0, 0x10, value)
                 else:
                     data += struct.pack("<iIiHBBI", space, s(key), s(value), 8, 0, 3, s(value))
         else:
             data = struct.pack("<iI", -1, s(element))
         return struct.pack("<HHI", kind, 16, 8 + len(head) + len(data)) + head + data
 
-    top = [(ns, "versionCode", version), (ns, "versionName", name), (-1, "package", package)]
-    if split:
-        top.append((-1, "split", split))
-    body += tag(0x0102, "manifest", top)
-    for p in permissions:
-        body += tag(0x0102, "uses-permission", [(ns, "name", p)]) + tag(0x0103, "uses-permission")
-    body += tag(0x0103, "manifest")
+    body = b"".join(build(tag, ns))
     data, offsets = b"", []
     for text in strings:
         offsets.append(len(data))
@@ -254,8 +268,10 @@ def manifest(package, version=1, name="1.0", split="", permissions=()):
     return struct.pack("<HHI", 3, 8, 8 + len(whole)) + whole
 
 
-def make_apk(path, package, **more):
+def make_apk(path, package, touch=None, **more):
     with zipfile.ZipFile(path, "w") as z:
+        if touch is not None:
+            z.writestr("res/xml/service.xml", service_config(touch))
         z.writestr("AndroidManifest.xml", manifest(package, **more))
         z.writestr("classes.dex", b"dex")
     return str(path)

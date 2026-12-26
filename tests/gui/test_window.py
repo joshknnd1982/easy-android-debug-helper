@@ -370,6 +370,18 @@ def test_a_sideloaded_reader_is_set_up(window, tmp_path, monkeypatch):
     assert "talkback" in window.phone.secure["enabled_accessibility_services"]
 
 
+def test_other_accessibility_apps_are_not_offered(window, tmp_path):
+    """A sideloaded password manager has an accessibility service too, but it is no screen reader."""
+    window.phone.packages["com.pass.words"] = dict(system=False, a11y=".FillService", speaks=False)
+    window.phone.packages["org.unknown.voice"] = dict(system=False, a11y=".MainService")
+    window.ask_setup = lambda found, new: window.told.append(new)
+    window.set_up({"com.pass.words": [make_apk(tmp_path / "p.apk", "com.pass.words", touch=False)]})
+    pump(seconds=1)
+    assert window.told == []
+    window.set_up({"org.unknown.voice": [make_apk(tmp_path / "r.apk", "org.unknown.voice", touch=True)]})
+    assert pump(lambda: window.told == [{"org.unknown.voice"}], 5)
+
+
 def test_setup_window(window):
     """The real window that asks what to set up: names, order, and new apps already chosen."""
     seen = []
@@ -379,7 +391,7 @@ def test_setup_window(window):
         seen.extend(check(controls(d), "set up"))
         seen.append([c.GetStringSelection() for c in controls(d) if isinstance(c, wx.Choice)])
         d.EndModal(wx.ID_OK)
-    found = {"readers": ["com.google.android.marvin.talkback", "org.new.reader"], "engines": ["com.google.android.tts", "com.new.voice"], "on": ["com.google.android.marvin.talkback"], "engine": "com.google.android.tts"}
+    found = {"readers": ["com.google.android.marvin.talkback", "org.new.reader"], "engines": ["com.google.android.tts", "com.new.voice"], "on": ["com.google.android.marvin.talkback"], "engine": "com.google.android.tts", "known": {"com.google.android.marvin.talkback", "org.new.reader"}}
     wx.CallLater(300, look_and_close)
     assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True)
     assert seen == [["org.new.reader, just installed", "com.new.voice, just installed"]]
@@ -464,3 +476,24 @@ def test_close_stops_everything(app):
     pump(seconds=0.2)
     assert w.adb.server_stopped if w else True
     assert not thread.is_alive()
+
+
+def test_a_window_may_close_while_its_timer_waits(app):
+    """This once ended the whole program: a timer spoke to a window that was gone."""
+    from eadh.ui import widgets as w
+    spoken = []
+    for _round in range(40):
+        dialogs = [wx.Dialog(None, title="x") for _ in range(12)]
+        for d in dialogs:
+            for i in range(6):
+                wx.Button(d, label=str(i))
+            d.timer = w.Timer(d, lambda: spoken.append(1))
+            d.timer.Start(3)
+        pump(seconds=0.02)
+        for d in dialogs:
+            d.Destroy()
+        pump(seconds=0.03)                     # wx destroys them at its next quiet moment
+        assert not any(dialogs)
+        count = len(spoken)
+        pump(seconds=0.03)
+        assert count and len(spoken) == count

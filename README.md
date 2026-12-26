@@ -78,7 +78,8 @@ By hand, a screen reader that did not come from a store means many steps: allow 
 2. The program notices what they are and asks which screen reader and which speech engine to use. The new ones are already chosen. Press Set up now.
 3. It lifts the restricted settings block, gives the screen reader all the access it asks for, turns it on, turns the old one off, and makes the new speech engine the default.
 4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again and you hear the reason.
-5. It asks whether the device speaks. If you say No, everything goes back to how it was, and the program offers to open the engine's app, because some engines need a voice to be downloaded first.
+5. It also checks that the app really is a screen reader. A password manager or automation app has an accessibility service too, but it never replaces your screen reader.
+6. It asks whether the device speaks. If you say No, everything goes back to how it was, and the program offers to open the engine's app, because some engines need a voice to be downloaded first.
 
 For apps that are already on the device, press **F8** on any page.
 

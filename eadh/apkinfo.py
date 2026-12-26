@@ -3,6 +3,7 @@
 An APK is a zip file. Its AndroidManifest.xml is stored in Android's binary XML format, which is parsed here.
 """
 import struct
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 
@@ -24,7 +25,7 @@ class ApkInfo:
 
 # Attribute names by resource number, for files whose attribute names were removed.
 ATTR = {0x01010003: "name", 0x01010006: "permission", 0x0101021B: "versionCode", 0x0101021C: "versionName",
-        0x0101020C: "minSdkVersion"}
+        0x0101020C: "minSdkVersion", 0x010103D7: "canRequestTouchExplorationMode"}
 
 
 def _strings(data: bytes, start: int) -> list:
@@ -61,7 +62,17 @@ def parse_manifest(data: bytes) -> ApkInfo:
 def _parse(data: bytes) -> ApkInfo:
     if len(data) < 8 or struct.unpack_from("<H", data)[0] != 0x0003:
         raise NotAnApk("the app description inside the file is not in Android's format")
-    info, strings, ids = ApkInfo(), [], []
+    info = ApkInfo()
+    for tag, attrs in _elements(data):
+        _element(info, tag, attrs)
+    if not info.package:
+        raise NotAnApk("the file does not name its app")
+    return info
+
+
+def _elements(data: bytes):
+    """Every element of a binary XML file: (name, attributes)."""
+    strings, ids = [], []
     pos, end = struct.unpack_from("<H", data, 2)[0], min(len(data), struct.unpack_from("<I", data, 4)[0])
     while pos + 8 <= end:
         kind, header, size = struct.unpack_from("<HHI", data, pos)
@@ -81,11 +92,8 @@ def _parse(data: bytes) -> ApkInfo:
                 key = ATTR.get(ids[a_name]) if a_name < len(ids) else None
                 key = key or (strings[a_name] if a_name < len(strings) else "")
                 attrs[key] = strings[raw] if raw < len(strings) else strings[value] if a_type == 3 and value < len(strings) else value
-            _element(info, strings[name], attrs)
+            yield strings[name], attrs
         pos += size
-    if not info.package:
-        raise NotAnApk("the file does not name its app")
-    return info
 
 
 def _number(value) -> int:
@@ -120,3 +128,26 @@ def read_apk(source) -> ApkInfo:
         raise NotAnApk("the file holds no Android app") from e
     except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError) as e:
         raise NotAnApk("the file is damaged or is not an APK file") from e
+
+
+def is_screen_reader(source) -> bool:
+    """True when the app describes an accessibility service that may use explore by touch. Screen readers ask for that;
+    password managers, automation apps and the like do not. source: an APK or a bundle of APKs, a path or an open file."""
+    words = [b"accessibility-service", "accessibility-service".encode("utf-16-le")]
+    try:
+        with zipfile.ZipFile(source) as z:
+            small = [i for i in z.infolist() if i.filename.startswith("res/") and i.filename.endswith(".xml") and i.file_size < 20_000]
+            for item in sorted(small, key=lambda i: not i.filename.startswith("res/xml")):
+                data = z.read(item)
+                if any(w in data for w in words) and any(tag == "accessibility-service" and attrs.get("canRequestTouchExplorationMode") for tag, attrs in _elements(data)):
+                    return True
+            for name in z.namelist():
+                if name.lower().endswith(".apk") and "config." not in name:
+                    with z.open(name) as inside, tempfile.TemporaryFile() as copy:
+                        while block := inside.read(1 << 20):
+                            copy.write(block)
+                        if is_screen_reader(copy):
+                            return True
+    except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError, struct.error, IndexError, ValueError):
+        pass
+    return False

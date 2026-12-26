@@ -6,7 +6,7 @@ There was no Android device. Everything that needs one was tested with a simulat
 
 GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of the program. `python tests/run_all.py` runs the first three groups on your own PC, on a hidden desktop.
 
-- **Engine tests.** A simulated phone answers like Android does. It checks speech rescue and its undo, the setup of a new screen reader and speech engine, also when Android blocks it or the app crashes, all kinds of screen reader access, sideloading of single, split and bundled apps, devices that wait for permission, tool downloads with a wrong checksum, and that the log hides private things.
+- **Engine tests.** A simulated phone answers like Android does. It checks speech rescue and its undo, the setup of a new screen reader and speech engine, also when Android blocks it, the app crashes, or the app is no screen reader at all, all kinds of screen reader access, sideloading of single, split and bundled apps, devices that wait for permission, tool downloads with a wrong checksum, and that the log hides private things.
 - **Command tests.** Every command that Google's adb and fastboot name in their own help is in the program. Every command that can delete something asks first.
 - **Instruction tests.** For every device, connection and screen reader, the steps are complete, use the right gestures or remote control buttons, and hold no words that need sight.
 - **Window tests.** Every control on all pages gets its name through the interface that screen readers use, and it is the same as its label. The real Tab key reaches every control in reading order. Every documented key does what the Help window says.
@@ -17,9 +17,9 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 ## Checked by hand while making version 1.0.0
 
 - Google's real adb: download with checksum, start and stop of its server, device list, help texts.
-- Reading six real screen reader app files: name, permissions, accessibility services, processor kinds.
+- Reading real screen reader app files: name, permissions, accessibility services, processor kinds. SandFly and SReader are recognized as screen readers from their files alone.
 - Setting names, permission rules, speech engine choice and the rules for accessibility services in the source code of Android 17.
-- A run of the window with a simulated phone that changed pages and ran commands without pause, to look for crashes.
+- A run of the window with a simulated phone that changed pages and ran commands without pause, to look for crashes. One crash was found and fixed: a waiting timer of a closed window.
 
 ## Not tested
 
