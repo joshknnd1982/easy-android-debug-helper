@@ -161,10 +161,14 @@ def test_windows_and_internet_errors():
     assert "This program itself had a problem" in odd and "Save problem report" in odd
 
 
-def test_a_missing_tool_and_a_tool_that_waits():
+def test_a_missing_tool_and_a_tool_that_waits(monkeypatch):
     a = adb.Adb("")
+    monkeypatch.setattr(a, "exe", lambda tool="adb": "")            # GitHub's test PCs have this tool
     r = a.run(["x"], tool="aapt2")
     assert not r.ok and "Android Studio" in r.why
+    assert "Restart to the bootloader (fastboot)" in errors.tell("< waiting for any device >\n\nerror: the command took too long and was stopped.", 1, "fastboot")
+    assert "tool on this PC" in errors.tell("error: unknown subcommand 'x'.\naapt2 [subcommand] [options] files...", 4294967295, "aapt2")
+    assert "Unlock" not in errors.tell("zork", 1, "aapt2") and "Unlock" in errors.tell("zork", 1, "adb")
     assert "Escape" in errors.waiting("< waiting for any device >\n") and errors.waiting("Sending 'boot' OKAY") == ""
 
 

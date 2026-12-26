@@ -18,7 +18,7 @@ CASES = [
     ("adb", ["tcpip", "abc"], "port"),
     ("fastboot", ["flash", "boot", "C:/nothing.img"], ""),
     ("fastboot", ["getvar", "all"], "Restart to the bootloader (fastboot)"),
-    ("sqlite3", ["C:/Windows/win.ini", ".tables"], ""),
+    ("sqlite3", ["C:/Windows/win.ini", "select * from sqlite_master;"], ""),
 ]
 
 

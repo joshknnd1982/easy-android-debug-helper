@@ -117,6 +117,8 @@ KNOWN = [
     (r"listener '.*' not found", "This port is not forwarded now, so there is nothing to remove.", "[List forwarded ports] tells which ones there are."),
     (r"invalid port|bad port|Invalid port number", "This is not a valid port number.", "Use a number from 1024 to 65535, for example 5555."),
     (r"timeout expired while waiting for device", "The device did not come back in time.", RECONNECT),
+    (r"waiting for (?:any )?device", "Fastboot waits for a device in bootloader mode and has found none.",
+     "Press Escape to stop. Restart the device with [Restart to the bootloader (fastboot)]. If it is there already, its USB driver is missing: install the phone maker's driver."),
     (r"took too long and was stopped|timed out after|Remove user \d+ timed out", "The device did not finish this in time.", AGAIN),
     (r"^(?:adb(?:\.exe)?: )?error: closed|connection reset|Connection was closed|read response from server|write failure during connection|no response: |failed to read copy response|connect error for|forcibly closed|\(100(?:53|54)\)",
      "The connection to the device broke while it worked.", RECONNECT + " Try another cable or USB port if it happens often."),
@@ -127,8 +129,6 @@ KNOWN = [
     (r"No available upgrade found|No newer package versions|already installed", "It is already installed, and it is the newest version.", "Nothing more is needed. If this program does not find it, close this program and start it again."),
 
     # ----- the bootloader
-    (r"waiting for (?:any )?device", "Fastboot waits for a device in bootloader mode and has found none.",
-     "Press Escape to stop. Restart the device with [Restart to the bootloader (fastboot)]. If it is there already, its USB driver is missing: install the phone maker's driver."),
     (r"not allowed in lock|locked state|Device is locked|device is lock|locked device|lock state", "The bootloader is locked, so the device refuses this.", UNLOCK_BOOT),
     (r"(?:unlock|oem unlock|flashing).*(?:is |are )?not allowed|unlock ability|OEM unlock", "The device does not allow unlocking.",
      "Start Android normally, and in Developer options turn on OEM unlocking. Some makers also want a code from their web site or a waiting time, and some never allow it. Unlocking deletes everything on the device."),
@@ -205,6 +205,7 @@ KNOWN = [
     (r"Cannot find AVD|Unknown AVD", "There is no emulator with this name on this PC.", "[List Android emulators on this PC] tells the names."),
     (r"requires hardware acceleration|HAXM|WHPX|[Hh]ypervisor", "This PC's processor feature for emulators is off.", "Turn on Windows Hypervisor Platform in Windows Features, and virtualization in the PC's setup. Then restart the PC."),
     (r"Failed to find package|IO exception while downloading|[Ll]icen[sc]es? .*not (?:been )?accepted", "The Android SDK did not install this package.", "Check the name with [List Android SDK packages], check the internet connection, and accept the licenses in a command window with sdkmanager --licenses."),
+    (r"unknown subcommand", "The tool on this PC does not know this command.", "Check the spelling of the first word after the tool's name. Without any words, the tool lists what it can do."),
     (r"file is not a database|unable to open database", "This file is not a database that can be read.", "Copy the database from the device again and choose the copy."),
     (r"DOES NOT VERIFY|MANIFEST\.MF", "The signature of this app file is wrong or missing. The file was changed or is damaged.", "Do not install it. Download the app again from its maker."),
     (r"no AndroidManifest|not a zip|Invalid file|failed opening zip", "This file is not an Android app, or it is damaged.", "Choose a file that ends in .apk, or download it again."),
@@ -314,12 +315,13 @@ def problem(out: str = "", code: int = None, tool: str = "shell", quote: bool = 
         return known
     line = said(out or "")
     who = TOOLS.get(tool, tool)
+    again = AGAIN if tool in TOOLS and tool != "winget" else "Check what you typed or chose, and try once more."      # the other tools work on this PC alone
     if line and quote:
-        return Problem(f"{who} said: {line}. This program does not know this error.", f"{AGAIN} {REPORT}", False)
+        return Problem(f"{who} said: {line}. This program does not know this error.", f"{again} {REPORT}", False)
     if code in CODES:
         return Problem(_tidy(CODES[code][0]), _tidy(CODES[code][1]), False)
     number = f", only the error number {code}" if code not in (None, 0) else ""
-    return Problem(f"{who} refused it and gave no reason{number}.", f"{AGAIN} {REPORT}", False)
+    return Problem(f"{who} refused it and gave no reason{number}.", f"{again} {REPORT}", False)
 
 
 def tell(out: str = "", code: int = None, tool: str = "shell", quote: bool = True) -> str:
