@@ -1,0 +1,10 @@
+"""Easy Android Debug Helper by Josh Kennedy. MIT License."""
+
+APP_NAME = "Easy Android Debug Helper"
+APP_ID = "EasyAndroidDebugHelper"
+AUTHOR = "Josh Kennedy"
+VERSION = "1.0.0"
+REPO_URL = "https://github.com/joshknnd1982/easy-android-debug-helper"
+ISSUES_URL = REPO_URL + "/issues"
+WINDOW_TITLE = f"{APP_NAME} by {AUTHOR}"
+WELCOME = f"Welcome to Josh Kennedy's {APP_NAME}."

@@ -1,0 +1,466 @@
+"""The real window with a simulated phone: names, tab order, keys and the main jobs. Names are read through the same
+Windows interface that screen readers use (MSAA)."""
+import ctypes
+import os
+import pathlib
+import time
+
+import comtypes
+import pytest
+import wx
+from comtypes.automation import VARIANT
+from fake import FakeAdb, FakePhone, make_apk
+
+from eadh import keys, speech
+from eadh.settings import Settings
+from eadh.ui import pages as P
+from eadh.ui.command_page import CommandPage
+from eadh.ui.main import MainWindow
+
+comtypes.CoInitialize()
+from comtypes.client import GetModule  # noqa: E402
+
+GetModule("oleacc.dll")
+from comtypes.gen.Accessibility import IAccessible  # noqa: E402
+
+FOCUSABLE = (wx.TextCtrl, wx.ListBox, wx.Choice, wx.CheckBox, wx.Button, wx.Notebook)
+
+
+def acc(control):
+    """(name, role, states) as a screen reader gets them."""
+    pointer = ctypes.POINTER(IAccessible)()
+    ctypes.oledll.oleacc.AccessibleObjectFromWindow(ctypes.c_void_p(control.GetHandle()), 0xFFFFFFFC, ctypes.byref(IAccessible._iid_), ctypes.byref(pointer))
+    me = VARIANT(0)
+    return (pointer.accName(me) or "", pointer.accRole(me), pointer.accState(me))
+
+
+@pytest.fixture(scope="module")
+def app():
+    a = wx.App(redirect=False)
+    yield a
+
+
+LOOP = []
+
+
+def pump(until=lambda: False, seconds=0.1):
+    """Let the program work, with a real event loop, until something is true or the time is over."""
+    end, app = time.monotonic() + seconds, wx.GetApp()
+    loop = LOOP[0] if LOOP else wx.GUIEventLoop()
+    if not LOOP:
+        LOOP.append(loop)                  # one loop for the whole run: making many of them damages wx's memory
+    active = wx.EventLoopActivator(loop)
+    while True:
+        while loop.Pending():
+            loop.Dispatch()
+        app.ProcessPendingEvents()
+        loop.ProcessIdle()
+        if until() or time.monotonic() >= end:
+            break
+        time.sleep(0.003)
+    del active
+    return until()
+
+
+class Window(MainWindow):
+    """The real window; questions are answered by the test."""
+    answer = True
+
+    def tell(self, text):
+        self.told.append(text)
+
+    def ask(self, text):
+        self.asked.append(text)
+        return self.answer
+
+
+@pytest.fixture
+def window(app):
+    phone = FakePhone()
+    Window.told, Window.asked, Window.answer = [], [], True
+    settings = Settings()
+    settings.update(undo_speech={}, good_speech={}, history=[], asked_install=True, focus_output=False)
+    w = Window(FakeAdb(phone), settings, poll=False)
+    w.phone = phone
+    w.Show()
+    w.Raise()
+    w.set_devices(w.adb.devices(), {"names": [], "debugging": False})
+    speech.spoken.clear()
+    assert pump(lambda: bool(w.infos), 3)
+    pump()
+    yield w
+    w.closing = True
+    w.Destroy()
+    pump()
+
+
+def finish(w, seconds=20):
+    assert pump(lambda: w.job is None, seconds)
+    pump()
+
+
+def press(w, code, ctrl=False, shift=False):
+    e = wx.KeyEvent(wx.wxEVT_CHAR_HOOK)
+    e.SetKeyCode(code)
+    e.SetControlDown(ctrl)
+    e.SetShiftDown(shift)
+    w.on_key(e)
+    pump(seconds=0.02)
+
+
+def controls(parent):
+    """Everything that takes focus, in tab order."""
+    out = []
+    for child in parent.GetChildren():
+        if isinstance(child, FOCUSABLE):
+            out.append(child)
+        if isinstance(child, (wx.Panel, wx.Notebook)) and child.IsShown():
+            out += controls(child)
+    return out
+
+
+def check(controls_, where):
+    problems = []
+    last = None
+    for c in controls_:
+        name, _role, _state = acc(c)
+        shown = c.caption.GetLabelText().rstrip(":") if hasattr(c, "caption") else c.GetLabelText()
+        if not isinstance(c, wx.Notebook) and (not name.strip() or name.replace("&", "").rstrip(":") != shown):
+            problems.append(f"{where}: {type(c).__name__} is read as {name!r}, its label is {shown!r}")
+        if not c.IsThisEnabled() or not c.AcceptsFocusFromKeyboard():
+            problems.append(f"{where}: {shown} cannot be reached with Tab")
+        place = c.GetScreenPosition()
+        if last and not isinstance(last, wx.Notebook) and c.GetParent() is last.GetParent() and (place.y + c.GetSize().y <= last.GetScreenPosition().y):
+            problems.append(f"{where}: {shown} is above the control before it")
+        last = c
+    names = [acc(c)[0] for c in controls_ if not isinstance(c, wx.Notebook)]
+    for n in {n for n in names if names.count(n) > 1}:
+        problems.append(f"{where}: two controls are called {n!r}")
+    return problems
+
+
+def test_every_control_on_every_page_has_a_name_and_a_place(window):
+    problems, count = [], 0
+    for i, page in enumerate(window.pages):
+        window.show_page(i, False)
+        pump(seconds=0.02)
+        found = controls(page)
+        assert page.first is found[0], page.title
+        problems += check(found, page.title)
+        count += len(found)
+        if isinstance(page, CommandPage):
+            for command in page.page.commands:
+                page.show_command(command)
+                window.Update()
+                found = controls(page)
+                fields = [c for c in found if c.GetParent() is page.fields]
+                assert len([c for c in fields if not isinstance(c, wx.Button)]) == len(command.params), command.id
+                problems += check(fields, command.id)
+                count += len(fields)
+                assert page.preview.GetValue(), command.id
+    problems += check([c for c in controls(window) if c.GetParent() is window], "window")
+    print(count, "controls checked")
+    assert count > 800
+    assert not problems, "\n".join(problems[:40])
+
+
+def real_key(w, code):
+    """The message that Windows sends when a key is pressed."""
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(w.FindFocus().GetHandle()), 0x100, code, 1)
+    pump(seconds=0.02)
+
+
+@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 11, 20, 29])
+def test_real_tab_key_reaches_everything(window, number):
+    """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
+    window.show_page(number)
+    pump(seconds=0.3)
+    if window.FindFocus() is None:
+        pytest.skip("no focus on this desktop")
+    if window.current is window.any_page:                    # Tab writes a tab in no field: this one is left with Tab too
+        assert not window.any_page.line.HasFlag(wx.TE_PROCESS_TAB)
+    start, seen = window.FindFocus(), []
+    for _ in range(80):
+        seen.append(window.FindFocus())
+        real_key(window, 0x09)
+        if window.FindFocus() is start:
+            break
+    names = [acc(c)[0] for c in seen]
+    assert window.FindFocus() is start and len(seen) == len(set(seen)), names
+    wanted = controls(window.current) + [c for c in controls(window) if c.GetParent() is window and not isinstance(c, wx.Notebook)]      # Ctrl+Tab does its work
+    assert not [acc(c)[0] for c in wanted if c not in seen]
+    page_order = [c for c in seen if c in controls(window.current)]
+    assert page_order == controls(window.current)
+
+
+def test_ctrl_tab_goes_through_all_pages(window):
+    window.show_page(0)
+    seen = []
+    for _ in window.pages:
+        seen.append(window.current.title)
+        assert window.FindFocus() is window.current.first
+        press(window, wx.WXK_TAB, ctrl=True)
+    assert len(set(seen)) == len(window.pages) == 30 and window.current is window.pages[0]
+    press(window, wx.WXK_TAB, ctrl=True, shift=True)
+    assert window.current is window.pages[-1]
+    press(window, wx.WXK_PAGEDOWN, ctrl=True)
+    assert window.current is window.pages[0]
+    press(window, ord("0"), ctrl=True)
+    assert window.current is window.pages[9]
+    press(window, ord("2"), ctrl=True)
+    assert window.current is window.pages[1]
+
+
+PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
+         "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
+         "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
+         "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
+METHOD = {"next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "setup": "set_up",
+          "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
+
+
+def test_every_documented_key_works(window, monkeypatch):
+    assert set(PRESS) | {"remove"} == {k.id for k in keys.KEYS}
+    hits = []
+    for name in set(METHOD.values()):
+        monkeypatch.setattr(window, name, lambda *a, _n=name, **k: hits.append(_n))
+    monkeypatch.setattr(window.pages[0], "on_run", lambda: hits.append("on_run"))
+    for key, ways in PRESS.items():
+        for code, ctrl, shift in ways:
+            hits.clear()
+            press(window, code, bool(ctrl), bool(shift))
+            if key == "devices":
+                assert window.FindFocus() is window.device_choice
+            else:
+                assert hits == [METHOD.get(key, "on_run")], (key, code)
+
+
+def test_run_a_command_and_read_the_output(window):
+    page = window.pages[-1]
+    window.show_page(len(window.pages) - 1)
+    page.line.SetValue("adb shell many")
+    press(window, ord("R"), ctrl=True)
+    finish(window)
+    assert "50 lines. Press F6" in speech.spoken[-1]
+    press(window, wx.WXK_F6)
+    assert window.FindFocus() is window.output
+    line = window.output.PositionToXY(window.output.GetInsertionPoint())[2]
+    assert window.output.GetLineText(line).startswith("adb shell many")
+    press(window, wx.WXK_F6)
+    assert window.FindFocus() is page.line
+    page.line.SetValue("fail")
+    page.on_run()
+    finish(window)
+    assert speech.spoken[-1].startswith("Failed.") and "does not have this command" in speech.spoken[-1]
+    page.line.SetValue("forever")
+    page.on_run()
+    pump(seconds=0.3)
+    assert window.job
+    press(window, wx.WXK_ESCAPE)
+    finish(window)
+    assert speech.spoken[-1] == "Stopped."
+
+
+def test_commands_from_a_web_page_can_be_pasted(window):
+    assert P.read_line("adb shell pm grant io.github.aaron_gh.sandfly android.permission.DUMP", "shell") == ("shell", ["pm grant io.github.aaron_gh.sandfly android.permission.DUMP"])
+    assert P.read_line('adb.exe -d shell "settings get secure x"', "shell") == ("shell", ["settings get secure x"])
+    assert P.read_line('$ adb push "C:\\a b\\c.txt" /sdcard/', "shell") == ("adb", ["push", "C:\\a b\\c.txt", "/sdcard/"])
+    assert P.read_line("ls -la /sdcard", "shell") == ("shell", ["ls -la /sdcard"])
+    page = window.any_page
+    window.show_page(len(window.pages) - 1)
+    page.line.SetValue("adb shell pm grant io.github.aaron_gh.sandfly android.permission.DUMP\nadb shell appops set io.github.aaron_gh.sandfly MANAGE_ONGOING_CALLS allow")
+    page.on_run()
+    finish(window)
+    assert ("io.github.aaron_gh.sandfly", "MANAGE_ONGOING_CALLS") in window.phone.ops
+    window.answer = False
+    page.line.SetValue("rm -rf /sdcard")
+    page.on_run()
+    assert window.asked and not window.job
+
+
+def test_f9_brings_speech_back_and_undo(window):
+    window.show_page(20)
+    press(window, wx.WXK_F9)
+    finish(window)
+    assert window.phone.secure["tts_default_synth"] == "com.google.android.tts"
+    assert speech.spoken[-1].startswith("Finished.")
+    window.show_page(1)
+    pump(lambda: window.pages[1].found, 3)
+    window.pages[1].undo()
+    finish(window)
+    assert window.phone.secure["tts_default_synth"] == "com.broken.tts"
+
+
+def test_reader_page(window):
+    page = window.pages[2]
+    window.show_page(2)
+    assert pump(lambda: page.reader is not None, 5)
+    assert "TalkBack" in page.app.GetString(0)
+    page.app.SetSelection(page.packages.index("io.github.aaron_gh.sandfly"))
+    page.load()
+    assert pump(lambda: page.reader and page.reader.package.endswith("sandfly"), 5)
+    page.switch_question = lambda package: True
+    page.everything()
+    finish(window)
+    granted = window.phone.packages["io.github.aaron_gh.sandfly"]["granted"]
+    assert "android.permission.DUMP" in granted and "turned on" in speech.spoken[-1]
+    page.all_readers()
+    finish(window)
+    assert "android.permission.READ_PHONE_STATE" in window.phone.packages["com.google.android.marvin.talkback"]["granted"]
+
+
+def test_permission_page(window):
+    page = window.pages[3]
+    window.show_page(3)
+    page.set_app("io.github.aaron_gh.sandfly")
+    assert pump(lambda: page.reader is not None, 5)
+    assert page.group.GetStringSelection() == "Permissions the chosen app asks for"
+    page.filter.SetValue("read contacts")
+    assert page.current["name"].endswith("READ_CONTACTS") and "not granted" in page.list.GetStringSelection()
+    page.change(True)
+    finish(window)
+    assert pump(lambda: page.reader and page.current and "READ_CONTACTS, " in page.list.GetStringSelection() and page.list.GetStringSelection().endswith(", granted"), 5)
+    page.group.SetSelection(1)
+    page.filter.SetValue("")
+    page.fill()
+    assert len(page.shown_now) > 1500
+
+
+def test_sideload_page(window, tmp_path):
+    for name in ("one", "two", "bad"):
+        make_apk(tmp_path / f"{name}.apk", f"com.example.{name}")
+    page = window.pages[4]
+    window.show_page(4)
+    page.add([str(p) for p in tmp_path.iterdir()])
+    assert pump(lambda: len(page.jobs) == 3, 5)
+    page.on_run()
+    finish(window)
+    assert speech.spoken[-1] == "2 of 3 installed. 1 failed. Press F6 for the reasons."
+    assert any("Uninstall it first" in s for s in page.list.GetStrings())
+    page.list.SetFocus()
+    page.remove()
+    assert len(page.jobs) == 2 and "removed from the list" in speech.spoken[-1]
+
+
+def test_a_sideloaded_reader_is_set_up(window, tmp_path, monkeypatch):
+    """Install a screen reader and a speech engine from files; the program offers the rest and does it."""
+    from eadh import newreader
+    monkeypatch.setattr(newreader, "WAIT", 0)
+    window.phone.packages["com.reecedunn.espeak"] = dict(system=False, tts=".TtsService")
+    make_apk(tmp_path / "reader.apk", "io.github.aaron_gh.sandfly")
+    make_apk(tmp_path / "voice.apk", "com.reecedunn.espeak")
+    page, offered = window.pages[4], []
+    window.show_page(4)
+    page.add([str(p) for p in tmp_path.iterdir()])
+    assert pump(lambda: len(page.jobs) == 2, 5)
+
+    def answer(found, new):
+        offered.append(new)
+        return "io.github.aaron_gh.sandfly", "com.reecedunn.espeak", True
+    window.ask_setup = answer
+    page.on_run()
+    assert pump(lambda: "sandfly" in window.phone.secure["enabled_accessibility_services"], 20)
+    assert offered == [{"io.github.aaron_gh.sandfly", "com.reecedunn.espeak"}]
+    assert pump(lambda: any("Does the device speak" in t for t in window.asked), 8)
+    assert window.phone.secure["tts_default_synth"] == "com.reecedunn.espeak" and "PHONE1" not in window.settings["undo_speech"]
+    window.answer = False                                       # no speech: everything goes back
+    window.ask_heard("PHONE1", "", {"tts_default_synth": "com.google.android.tts", "enabled_accessibility_services": "com.google.android.marvin.talkback/.TalkBackService"})
+    finish(window)
+    assert "talkback" in window.phone.secure["enabled_accessibility_services"]
+
+
+def test_setup_window(window):
+    """The real window that asks what to set up: names, order, and new apps already chosen."""
+    seen = []
+
+    def look_and_close():
+        d = next(x for x in wx.GetTopLevelWindows() if x.GetTitle().startswith("Set up a screen reader"))
+        seen.extend(check(controls(d), "set up"))
+        seen.append([c.GetStringSelection() for c in controls(d) if isinstance(c, wx.Choice)])
+        d.EndModal(wx.ID_OK)
+    found = {"readers": ["com.google.android.marvin.talkback", "org.new.reader"], "engines": ["com.google.android.tts", "com.new.voice"], "on": ["com.google.android.marvin.talkback"], "engine": "com.google.android.tts"}
+    wx.CallLater(300, look_and_close)
+    assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True)
+    assert seen == [["org.new.reader, just installed", "com.new.voice, just installed"]]
+
+
+def test_catalog_page_runs_and_asks(window):
+    index, page = next((i, p) for i, p in enumerate(window.pages) if p.title == "Files and storage")
+    window.show_page(index)
+    page.show_command(next(c for c in page.page.commands if c.title == "Delete a file"))
+    page.on_run()
+    assert window.told and window.FindFocus() is page.controls["remote"]
+    page.controls["remote"].SetValue("/sdcard/it's.txt")
+    window.answer = False
+    page.on_run()
+    assert "for ever" in window.asked[-1] and not window.job
+    window.answer = True
+    page.on_run()
+    finish(window)
+    assert "rm '/sdcard/it'\\''s.txt'" in window.phone.log
+
+
+def test_no_device_and_no_tools(app):
+    Window.told, Window.asked = [], []
+    w = Window(FakeAdb(), Settings(), poll=False)
+    w.set_devices([], {"names": ["Pixel 9"], "debugging": False})
+    assert "USB debugging is off" in w.status.GetValue()
+    w.set_devices([], {"names": [], "debugging": False})
+    assert "No Android device" in w.status.GetValue()
+    w.rescue_speech()
+    assert w.told and not w.job
+    w.adb.installed = False
+    w.set_devices([], {"names": [], "debugging": False})
+    assert "not installed" in w.status.GetValue()
+    w.closing = True
+    w.Destroy()
+
+
+def test_wireless_pairing(window):
+    page = window.pages[0]
+    window.show_page(0)
+    page.pair_address.SetValue("192.168.1.20")
+    page.pair()
+    assert "port" in window.told[-1]
+    page.pair_address.SetValue("192.168.1.20:37123")
+    page.pair_code.SetValue("123 456")
+    page.pair()
+    finish(window)
+    assert speech.spoken[-1].startswith("Paired.") and page.address.GetValue() == "192.168.1.20:"
+    page.address.SetValue("192.168.1.20:40001")
+    page.connect()
+    finish(window)
+    assert speech.spoken[-1].startswith("Connected to")
+
+
+def test_dialogs_have_names(window):
+    from eadh.ui import widgets
+    d = widgets.Picker(window, "Choose", [("a", "Alpha"), ("b", "Beta")], window.say, extra=("More", False, lambda *_: None))
+    assert not check(controls(d), "picker")
+    d.query.SetValue("bet")
+    assert d.value == "b"
+    d.Destroy()
+    r = widgets.Reader(window, "Help", window.help_text())
+    assert not check(controls(r), "help") and "F9" in window.help_text()
+    r.Destroy()
+
+
+def test_long_output_stays_readable(window):
+    for _ in range(30):
+        window.write("x" * 99 + "\n" * 1 + ("y" * 99 + "\n") * 999)
+    pump()
+    assert window.output.GetLastPosition() < 1_300_000 and window.kept > 2_900_000
+
+
+def test_close_stops_everything(app):
+    w = Window(FakeAdb(FakePhone()), Settings(), poll=True)
+    w.Show()
+    assert pump(lambda: bool(w.devices), 8)
+    thread = w.poll_thread
+    w.adb.stop_server()
+    w.adb.server_stopped = False
+    w.Close()
+    pump(seconds=0.2)
+    assert w.adb.server_stopped if w else True
+    assert not thread.is_alive()

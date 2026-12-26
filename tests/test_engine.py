@@ -1,0 +1,331 @@
+"""adb, speech rescue, screen reader access, sideloading, permissions, tools and the log, with a simulated phone."""
+import re
+import socket
+import threading
+import zipfile
+
+import pytest
+from fake import PERM, FakeAdb, FakePhone, make_apk
+
+from eadh import adb, apkinfo, device, log, newreader, permissions, rescue, screenreader, setup_help, sideload, tools_install
+
+
+def connect(**more):
+    phone = FakePhone(**more)
+    a = FakeAdb(phone)
+    return phone, a, lambda c: a.shell(c, phone.serial)
+
+
+# ----- adb
+
+def test_device_list():
+    found = adb.parse_devices("* daemon started successfully\nList of devices attached\n"
+                              "emulator-5554          device product:sdk model:sdk_gphone transport_id:1\n"
+                              "adb-39-abc._adb-tls-connect._tcp device model:Pixel_9 transport_id:4\n"
+                              "R5CT unauthorized usb:1-1 transport_id:2\n192.168.1.4:5555 offline transport_id:3\n")
+    assert [(d.state, d.wireless) for d in found] == [("device", False), ("device", True), ("unauthorized", False), ("offline", True)]
+    assert "allow this computer" in found[2].describe() and "Pixel 9, ready, Wi-Fi" in found[1].describe()
+
+
+def test_question_to_the_adb_server(monkeypatch):
+    server = socket.create_server(("127.0.0.1", 0))
+    monkeypatch.setenv("ANDROID_ADB_SERVER_PORT", str(server.getsockname()[1]))
+
+    def answer():
+        for reply in (b"OKAY000bABC\tdevice\n"[:19], b"FAIL0004oops"):
+            c, _ = server.accept()
+            c.recv(100)
+            c.sendall(reply)
+            c.close()
+    threading.Thread(target=answer, daemon=True).start()
+    assert adb.parse_devices(adb.ask_server("host:devices-l"))[0].serial == "ABC"
+    with pytest.raises(OSError):
+        adb.ask_server("host:devices-l")
+    server.close()
+
+
+def test_errors_are_seen_and_explained():
+    for text in ("Failure [INSTALL_FAILED]", "java.lang.SecurityException: x", "cmd: Can't find service: foo", "error: closed"):
+        assert adb.looks_failed(0, text)
+    assert not adb.looks_failed(0, "Success") and adb.looks_failed(1, "")
+    assert "Always allow" in adb.explain("error: device unauthorized.")
+    assert "does not ask" in adb.explain("Package x has not requested permission y")
+    assert adb.sh_quote("it's") == "'it'\\''s'" and adb.sh_quote("") == "''"
+
+
+# ----- speech rescue
+
+def test_rescue_from_a_broken_engine_and_undo():
+    phone, _a, sh = connect()
+    before = dict(phone.secure)
+    r = rescue.rescue(sh)
+    assert r.ok and phone.secure["tts_default_synth"] == "com.google.android.tts"
+    assert phone.volumes[10][0] >= 9 and phone.volumes[3][0] == 9
+    assert phone.secure["enabled_accessibility_services"] == before["enabled_accessibility_services"]
+    assert any("notification post" in c for c in phone.log)
+    assert all(ok for ok, _t in rescue.undo(sh, r.undo))
+    assert phone.secure["tts_default_synth"] == "com.broken.tts" and phone.volumes[10][0] == 0
+
+
+@pytest.mark.parametrize("state", ["disabled", "removed"])
+def test_rescue_turns_the_built_in_engine_on_again(state):
+    phone, _a, sh = connect()
+    phone.packages["com.google.android.tts"]["state"] = state
+    r = rescue.rescue(sh)
+    assert r.ok and r.engine == "com.google.android.tts" and phone.ready(r.engine)
+
+
+def test_rescue_uses_the_makers_engine():
+    phone, _a, sh = connect()
+    del phone.packages["com.google.android.tts"]
+    phone.packages["com.samsung.SMT"] = dict(system=True, tts=".SamsungTTSService")
+    assert rescue.rescue(sh).engine == "com.samsung.SMT"
+
+
+def test_rescue_starts_a_reader_when_none_is_on():
+    phone, _a, sh = connect()
+    phone.secure["enabled_accessibility_services"] = ""
+    r = rescue.rescue(sh)
+    assert r.ok and "talkback" in phone.secure["enabled_accessibility_services"]
+    phone.secure["enabled_accessibility_services"] = ""
+    rescue.rescue(sh, remembered={"services": ["io.github.aaron_gh.sandfly/io.github.aaron_gh.sandfly.SandflyService"]})
+    assert "sandfly" in phone.secure["enabled_accessibility_services"]
+
+
+def test_rescue_says_why_it_cannot_help():
+    phone, _a, sh = connect()
+    phone.state = "unauthorized"
+    r = rescue.rescue(sh)
+    assert not r.ok and "Always allow" in r.summary
+    phone, _a, sh = connect()
+    for name in ("com.google.android.tts", "com.broken.tts"):
+        del phone.packages[name]
+    r = rescue.rescue(sh)
+    assert not r.ok and "Install one" in r.summary
+
+
+def test_prepare():
+    phone, _a, sh = connect()
+    phone.secure["tts_default_synth"] = "com.google.android.tts"
+    ok, _text, values = rescue.prepare(sh)
+    assert ok and phone.globals["adb_allowed_connection_time"] == "0" and values["services"]
+    assert rescue.unprepare(sh)[0] and not phone.globals
+
+
+# ----- screen reader access
+
+SANDFLY = "io.github.aaron_gh.sandfly"
+
+
+def test_everything_for_sandfly():
+    phone, _a, sh = connect()
+    reader = screenreader.Reader(sh, SANDFLY)
+    assert reader.refresh()
+    results = reader.turn_on_everything()
+    assert f"pm grant {SANDFLY} android.permission.DUMP" in phone.log
+    assert f"appops set {SANDFLY} MANAGE_ONGOING_CALLS allow" in phone.log
+    granted = phone.packages[SANDFLY]["granted"]
+    assert {PERM + x for x in ("DUMP", "WRITE_SECURE_SETTINGS", "READ_CONTACTS", "BODY_SENSORS")} <= granted
+    assert SANDFLY in phone.whitelist and phone.listeners
+    services = phone.secure["enabled_accessibility_services"]
+    assert "sandfly" in services and "talkback" not in services          # two readers never speak at once
+    assert any("TalkBack" in t and "off" in t for _ok, t in results)
+    assert not any("INJECT_EVENTS" in c for c in phone.log)
+    reader.refresh()
+    assert reader.state(screenreader.POWERS[0]) and "on" in reader.describe(screenreader.POWERS[0])
+
+
+def test_everything_without_switching():
+    phone, _a, sh = connect()
+    reader = screenreader.Reader(sh, SANDFLY)
+    reader.refresh()
+    reader.turn_on_everything(switch=False)
+    assert "talkback" in phone.secure["enabled_accessibility_services"] and "accessibility_shortcut_target_service" not in phone.secure
+
+
+def test_other_accessibility_services_stay_on():
+    phone, _a, sh = connect()
+    phone.packages["com.google.voiceaccess"] = dict(system=False, a11y=".VoiceAccess")
+    phone.secure["enabled_accessibility_services"] += ":com.google.voiceaccess/.VoiceAccess"
+    reader = screenreader.Reader(sh, SANDFLY)
+    reader.refresh()
+    assert reader.change(screenreader.POWERS[0], True)[0]
+    assert "voiceaccess" in phone.secure["enabled_accessibility_services"]
+
+
+def test_makers_block_is_explained():
+    phone, _a, sh = connect(refuse="pm grant")
+    reader = screenreader.Reader(sh, SANDFLY)
+    reader.refresh()
+    ok, text = reader.change(next(p for p in screenreader.POWERS if p.key == "DUMP"), True)
+    assert not ok and "Xiaomi" in text
+
+
+def test_any_reader_is_found():
+    phone, _a, sh = connect()
+    phone.packages["org.new.reader"] = dict(system=False, a11y=".MyScreenReaderService")
+    found = screenreader.accessibility_services(sh)
+    assert any(s.startswith("org.new.reader/") for s in found) and screenreader.is_reader("org.new.reader/.MyScreenReaderService")
+
+
+# ----- a newly installed screen reader and speech engine
+
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr(newreader, "WAIT", 0)
+
+
+def new_engine(phone):
+    phone.packages["com.reecedunn.espeak"] = dict(system=False, tts=".TtsService", requested={PERM + "READ_EXTERNAL_STORAGE"})
+
+
+def test_new_reader_and_engine_in_one_go(quick):
+    phone, _a, sh = connect()
+    new_engine(phone)
+    found = newreader.look(sh)
+    assert SANDFLY in found["readers"] and "com.reecedunn.espeak" in found["engines"]
+    told = []
+    r = newreader.set_up(sh, SANDFLY, "com.reecedunn.espeak", True, told.append)
+    assert r.ok and r.changed_speech and "SandFly is running" in r.summary and "eSpeak NG is the speech engine" in r.summary
+    assert phone.secure["tts_default_synth"] == "com.reecedunn.espeak"
+    assert phone.secure["enabled_accessibility_services"].startswith(SANDFLY)
+    restricted = phone.log.index(f"appops set {SANDFLY} ACCESS_RESTRICTED_SETTINGS allow")
+    turned_on = next(i for i, c in enumerate(phone.log) if "put secure enabled_accessibility_services" in c)
+    assert restricted < turned_on                                    # the block is lifted before the service is turned on
+    assert phone.packages["com.reecedunn.espeak"]["granted"] and "com.reecedunn.espeak" in phone.whitelist
+    assert ("com.reecedunn.espeak", "PROJECT_MEDIA") not in phone.ops     # a speech engine may not look at the screen
+    assert any(c.startswith(f"monkey -p {SANDFLY}") for c in phone.log)
+    rescue.undo(sh, r.undo)
+    assert "talkback" in phone.secure["enabled_accessibility_services"] and phone.secure["tts_default_synth"] == "com.broken.tts"
+
+
+@pytest.mark.parametrize("blocked, mode, reason", [("crash", "0", "crashed"), ("policy", "1", "Advanced Protection"), ("policy", "0", "did not start it")])
+def test_a_reader_that_does_not_start_gives_the_old_one_back(quick, blocked, mode, reason):
+    phone, _a, sh = connect()
+    phone.packages[SANDFLY]["blocked"] = blocked
+    phone.secure["advanced_protection_mode"] = mode
+    before = phone.secure["enabled_accessibility_services"]
+    r = newreader.set_up(sh, SANDFLY)
+    assert not r.ok and reason in r.summary and "TalkBack is on again" in r.summary
+    assert phone.secure["enabled_accessibility_services"] == before
+
+
+def test_only_a_new_engine_restarts_the_reader(quick):
+    phone, _a, sh = connect()
+    new_engine(phone)
+    r = newreader.set_up(sh, engine="com.reecedunn.espeak")
+    assert r.ok and "restarted" in r.summary and "talkback" in phone.secure["enabled_accessibility_services"]
+    assert not newreader.set_up(sh, engine="com.not.there").ok and not newreader.set_up(sh, reader="com.example.game").ok
+
+
+# ----- sideloading
+
+def test_one_many_and_folder(tmp_path):
+    make_apk(tmp_path / "one.apk", "com.one", permissions=[PERM + "INTERNET"])
+    inside = tmp_path / "more"
+    inside.mkdir()
+    make_apk(inside / "bad.apk", "com.bad")
+    make_apk(inside / "base.apk", "com.big", version=7)
+    make_apk(inside / "split_arm.apk", "com.big", version=7, split="config.arm64_v8a")
+    (inside / "broken.apk").write_bytes(b"not an app")
+    assert len(sideload.scan_folder(str(tmp_path), False)) == 1
+    files = sideload.scan_folder(str(tmp_path), True)
+    assert len(files) == 5
+    jobs = sideload.plan(files + files)
+    assert len(jobs) == 4
+    phone, a, _sh = connect()
+    for j in jobs:
+        sideload.install(a, phone.serial, j, [])
+    assert sideload.summary(jobs) == "2 of 4 installed. 2 failed."
+    assert ("install-multiple" in [v for v, _f in phone.installed_files])
+    assert any("Uninstall it first" in j.message for j in jobs)
+    info = apkinfo.read_apk(str(tmp_path / "one.apk"))
+    assert info.package == "com.one" and info.permissions == [PERM + "INTERNET"]
+
+
+def test_bundle_takes_the_right_processor(tmp_path):
+    parts = {"base.apk": "", "arm64.apk": "config.arm64_v8a", "x86.apk": "config.x86_64", "en.apk": "config.en"}
+    bundle = tmp_path / "app.apks"
+    with zipfile.ZipFile(bundle, "w") as z:
+        for name, split in parts.items():
+            z.write(make_apk(tmp_path / name, "com.big", split=split), "splits/" + name)
+        z.writestr("Android/obb/com.big/main.1.com.big.obb", b"data")
+    phone, a, _sh = connect()
+    job = sideload.plan([str(bundle)])[0]
+    assert sideload.install(a, phone.serial, job, [])
+    verb, files = phone.installed_files[0]
+    assert verb == "install-multiple" and len(files) == 3 and not any("x86" in f for f in files)
+    assert any("push" in c for c in a.calls)
+
+
+# ----- the rest
+
+def test_permissions():
+    assert len(permissions.data()["permissions"]) > 1500
+    assert permissions.in_category("reader") and all(permissions.in_category(c) for c, _t in permissions.categories())
+    p = permissions.by_name()[PERM + "DUMP"]
+    assert permissions.commands(p, "a.b", True) == ["pm grant a.b android.permission.DUMP"]
+    assert not permissions.commands(permissions.by_name()[PERM + "INJECT_EVENTS"], "a.b", True)
+    for p in permissions.data()["permissions"]:
+        assert permissions.details(p)
+    known = {o["name"] for o in permissions.appops()}
+    for power in screenreader.POWERS:
+        assert set(power.ops) <= known
+        assert power.key == "shizuku" or all("grant" in permissions.by_name()[x]["how"] for x in power.perms), power.key
+    own = permissions.from_device("All Permissions:\n\n+ permission:com.maker.SECRET\n  package:com.maker\n  label:Secret\n  description:null\n  protectionLevel:dangerous\n+ permission:android.permission.DUMP\n  protectionLevel:signature\n")
+    assert [(p["name"], p["how"]) for p in own] == [("com.maker.SECRET", ["grant"])]
+
+
+@pytest.mark.parametrize("features, traits, kind", [
+    (["android.software.leanback"], "tv", "tv"), (["android.hardware.type.watch"], "watch", "watch"), (["android.hardware.type.automotive"], "automotive", "car"),
+    ([], "tablet", "tablet"), (["amazon.hardware.fire_tv"], "", "tv"), (["android.hardware.telephony"], "default", "phone"), ([], "", "device")])
+def test_kinds_of_devices(features, traits, kind):
+    phone, _a, sh = connect(features=features)
+    phone.props["ro.build.characteristics"] = traits
+    info = device.read_info(sh)
+    assert info["kind"] == kind and "Android 17" in device.short(info)
+
+
+def test_setup_steps_speak_the_language_of_each_screen_reader():
+    """Every device, connection and screen reader: complete, with the right gestures, and nothing that needs sight."""
+    for i, (key, _name, _make, kind) in enumerate(setup_help.DEVICES):
+        for how in (0, 1):
+            for r, (reader, _n, _note) in enumerate(setup_help.READERS):
+                text = setup_help.instructions(i, how, r, "nvda")
+                assert "Developer mode" in text and "1. " in text and "NVDA+Down Arrow" in text and "{" not in text and ".." not in text, (key, reader)
+                assert "  " not in text, (key, reader)
+                if reader != "none" and kind == "touch":
+                    assert "double tap it seven times" in text and "wipe right until you hear" in text, (key, reader)
+                    assert not re.search(r"\btap (it|the|on)\b(?! with)", re.sub(r"[Dd]ouble tap", "", text)), (key, reader)
+                if kind == "remote":
+                    assert "press OK on it seven times" in text and "wipe right" not in text and "ouble tap" not in text, (key, reader)
+                assert not re.search(r"\b(click|look at|you see|icon|gear|top right|top left|three lines|under it|blue|green|red|swipe up from)\b", text, re.I), (key, reader)
+    assert "Caps Lock+A" in setup_help.instructions(0, 0, 0, "jaws") and "Narrator+Down" in setup_help.instructions(0, 0, 0, "narrator")
+
+
+FEED = """<sdk><remotePackage path="platform-tools"><revision><major>99</major><minor>0</minor><micro>0</micro></revision><channelRef ref="channel-2"/>
+<archives><archive><complete><size>5</size><checksum type="sha1">aa</checksum><url>new-win.zip</url></complete><host-os>windows</host-os></archive></archives></remotePackage>
+<remotePackage path="platform-tools"><revision><major>37</major><minor>0</minor><micro>3</micro></revision><channelRef ref="channel-0"/><archives>
+<archive><complete><size>5</size><checksum type="sha1">bb</checksum><url>pt-linux.zip</url></complete><host-os>linux</host-os></archive>
+<archive><complete><size>6</size><checksum type="sha1">cc</checksum><url>pt-win.zip</url></complete><host-os>windows</host-os></archive></archives></remotePackage></sdk>"""
+
+
+def test_tools_download_choice_and_safety(tmp_path):
+    p = tools_install.pick_package(FEED)
+    assert p["version"] == (37, 0, 3) and p["url"].endswith("pt-win.zip") and p["checksum"] == "cc"
+    evil = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil, "w") as z:
+        z.writestr("../../outside.txt", "x")
+    with pytest.raises(tools_install.InstallError):
+        tools_install.unpack(evil, tmp_path / "out")
+    old, new = tmp_path / "tools", tmp_path / "new"
+    for folder, text in ((old, "old"), (new, "new")):
+        folder.mkdir()
+        (folder / "adb.exe").write_text(text)
+    tools_install.replace_folder(new, old)
+    assert (old / "adb.exe").read_text() == "new" and not (tmp_path / "tools.old").exists()
+
+
+def test_log_hides_private_things():
+    text = log.redact("run ['adb', 'pair', '192.168.1.2:37000', '123456'] me@example.com cmd wifi connect-network home wpa2 'my secret'")
+    assert "123456" not in text and "example.com" not in text and "my secret" not in text

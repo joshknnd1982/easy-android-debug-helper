@@ -1,0 +1,95 @@
+# Plan: Easy Android Debug Helper
+
+This file turns the owner's rules in `claude.md` (r1 to r8) into work that can be checked. Work follows this file. When a decision changes, change `DECISIONS.md` in the same commit.
+
+## What the app is
+
+A Windows program, written in Python with wxPython, that puts `adb` and related Android command line tools behind labeled, screen-reader-friendly controls. The main window is one multi-page dialog. Ctrl+Tab moves between pages.
+
+## Rules and how each one is met
+
+### r1: audit adb and other useful headless tools
+
+- Source of truth: the help text of the real `adb.exe` and `fastboot.exe` (37.0.3), and Android 17 source code. Not memory.
+- Result: `ADB_AUDIT.md`.
+- Check: a test compares every command word in adb's help with the catalog and fails when one is missing.
+
+### r2: detect tools and devices, and help when they are missing
+
+- Find platform tools in the app's own folder, PATH, the Android SDK folders and the WinGet folder.
+- When missing: offer to install them from Google, with Google's checksum checked.
+- Poll for devices. States: ready, waiting for permission, offline, recovery, sideload, bootloader.
+- When adb sees nothing, ask Windows whether a phone is plugged in with debugging off, and say so by name.
+- When nothing is connected, show steps for developer mode, USB debugging and wireless debugging for each kind of device.
+- Nothing may depend on one person's PC: no fixed user paths.
+
+### r3: categories in a multi-page dialog
+
+- One page for each category. Each page has a command list, an explanation, labeled fields, a preview of the exact command and a Run button.
+- Find (Ctrl+F) and Go to page (Ctrl+G) keep many pages quick to use.
+
+### r4: every permission, with screen readers first
+
+- Permission data is generated from Android's own manifest, plus the car and health lists.
+- Permissions that only the connected device knows are read from it.
+- Each permission says plainly whether this PC can grant it.
+- A separate Screen reader access page gives a chosen screen reader the access that normally needs root or Shizuku, and can start Shizuku.
+
+### Added by the owner: a new screen reader and speech engine without Android's screens
+
+- After sideloading, notice screen readers and speech engines and offer to set them up. F8 does the same for installed ones.
+- Order: remember the present state, speech engine first, then the restricted settings block, permissions and switches, and the service last.
+- Check that the service really runs. If not, turn the old screen reader on again and say why.
+- Ask the person whether the device speaks. No puts everything back.
+- Works the same over USB and Wi-Fi.
+
+### Added by the owner: instructions for screen reader users
+
+- Every step on a device is written in the commands of the chosen screen reader, or in the buttons of the remote control, and says what will be heard.
+- Nothing may depend on seeing the screen. A test goes through all devices, connections and screen readers and looks for such words.
+- Gestures come from Google's TalkBack help and SandFly's user guide. Where a gesture could not be confirmed, the text says that the screen reader may differ.
+
+### r5: sideload one, many or a folder
+
+- One list. Add files, add a folder, add subfolders. Install everything with one button.
+- Read each APK to group split files. Accept .apk, .apks, .apkm and .xapk.
+- One failure never stops the rest. Every failure gets a plain reason.
+
+### r6: speech rescue
+
+- One key (F9) from anywhere, and a command line switch.
+- Choose a working built-in engine, turn it back on if disabled, set it as default, raise the volume if it is low, restart the screen reader, and check the result.
+- Everything can be undone.
+- A Prepare button makes sure the phone will still trust this PC on the day speech is lost.
+
+### r7: any kind of device
+
+- Detect phone, tablet, TV, set-top box, watch, car, headset and emulator.
+- Pages for TV and set-top box, and for watch, car and other devices.
+- Setup steps for each kind.
+
+### r8: markdown plan
+
+- This file, `ADB_AUDIT.md`, `DECISIONS.md`, `TESTING.md`.
+
+## Accessibility rules for every control
+
+1. Every control that takes focus has a text label created directly before it.
+2. Tab order equals reading order.
+3. No custom-drawn controls. No check list boxes, because their state is not reliably exposed.
+4. Results are spoken through the screen reader as well as written in the output box.
+5. Focus never moves by itself, except on a page change or when a field needs an answer.
+6. Risky commands ask first, and No is the default answer.
+7. No meaning is carried by color alone.
+
+## Order of work
+
+1. Data generator, then engine, then catalog, then pages.
+2. Tests for the engine with a simulated device.
+3. Accessibility check of every page through the same Windows interfaces that screen readers use.
+4. Build, installer, install and uninstall check.
+5. Public repository and the 1.0.0 release.
+
+## Known limit
+
+There was no Android device to test with. `TESTING.md` says exactly what was simulated.

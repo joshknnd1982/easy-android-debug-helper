@@ -1,0 +1,28 @@
+"""Run every test: the engine tests and the window tests side by side, the window tests on a hidden desktop."""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+TESTS = pathlib.Path(__file__).resolve().parent
+WINDOW = str(TESTS / "gui" / "test_window.py")
+PARTS = {
+    "engine": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--ignore", str(TESTS / "gui"), str(TESTS)],
+    "names": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "has_a_name"],
+    "tab key": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "real_tab"],
+    "windows": [sys.executable, str(TESTS / "run_gui.py"), WINDOW, "-k", "not has_a_name and not real_tab"],
+}
+
+if __name__ == "__main__":
+    running = []
+    for name, line in PARTS.items():
+        out = tempfile.TemporaryFile()
+        running.append((name, out, subprocess.Popen(line, stdout=out, stderr=subprocess.STDOUT, cwd=TESTS.parent)))
+    bad = 0
+    for name, out, process in running:
+        code = process.wait()
+        out.seek(0)
+        text = out.read().decode("utf-8", "replace").strip()
+        print(f"--- {name}: {'passed' if code == 0 else 'FAILED'}\n{text if code else text.splitlines()[-1] if text else ''}")
+        bad += code != 0
+    sys.exit(1 if bad else 0)

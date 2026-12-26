@@ -1,0 +1,95 @@
+name: Test and build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build for ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: x64, machine: windows-2022, python: x64 }
+          - { kind: x86, machine: windows-2022, python: x86 }
+          - { kind: arm64, machine: windows-11-arm, python: arm64 }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          architecture: ${{ matrix.python }}
+      - run: python -m pip install --disable-pip-version-check --only-binary :all: -r requirements-dev.txt
+      - name: Engine and window tests
+        run: python tests/run_all.py
+      - name: Real key presses
+        run: python tests/gui/real_keys.py
+      - name: Build and self-test
+        run: python release/build.py --out "$env:RUNNER_TEMP\out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.kind }}
+          path: ${{ runner.temp }}/out/*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  setup:
+    name: Make the installer
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/zips
+          merge-multiple: true
+      - name: Compile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $temp = $env:RUNNER_TEMP
+          $version = python -c "import eadh; print(eadh.VERSION)"
+          foreach ($kind in 'x64', 'x86', 'arm64') { Expand-Archive "$temp\zips\EasyAndroidDebugHelper-$version-portable-$kind.zip" "$temp\builds\$kind" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          New-Item -ItemType Directory "$temp\setup" | Out-Null
+          & $iscc /Qp "/DAppVersion=$version" "/DBuilds=$temp\builds" "/DOut=$temp\setup" release\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: ${{ runner.temp }}/setup/*.exe
+          compression-level: 0
+          if-no-files-found: error
+
+  install:
+    name: Install, use and remove on ${{ matrix.machine }}
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --disable-pip-version-check --only-binary :all: pywin32==312
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: ${{ runner.temp }}/setup
+      - shell: pwsh
+        run: python release/check_install.py (Get-Item "$env:RUNNER_TEMP\setup\*.exe").FullName --tools

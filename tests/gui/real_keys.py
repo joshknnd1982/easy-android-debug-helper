@@ -1,0 +1,73 @@
+"""Press every documented key on a real keyboard queue and see that the window reacts. This takes over the keyboard, so it
+only runs on GitHub's test machines, never on a person's PC."""
+import os
+import pathlib
+import sys
+import threading
+import time
+
+if os.environ.get("GITHUB_ACTIONS") != "true":
+    sys.exit("This test takes over the keyboard. It only runs on GitHub's test machines.")
+
+import win32api  # noqa: E402
+import win32con  # noqa: E402
+import win32gui  # noqa: E402
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parent)]
+import conftest  # noqa: E402, F401
+import wx  # noqa: E402
+from fake import FakeAdb, FakePhone  # noqa: E402
+from test_window import METHOD, PRESS  # noqa: E402
+
+from eadh.settings import Settings  # noqa: E402
+from eadh.ui.main import MainWindow  # noqa: E402
+
+VK = {wx.WXK_TAB: win32con.VK_TAB, wx.WXK_PAGEDOWN: win32con.VK_NEXT, wx.WXK_PAGEUP: win32con.VK_PRIOR, wx.WXK_ESCAPE: win32con.VK_ESCAPE}
+hits, problems, focus = [], [], []
+
+
+def key(code, ctrl=False, shift=False):
+    vk = VK.get(code) or (win32con.VK_F1 + code - wx.WXK_F1 if wx.WXK_F1 <= code <= wx.WXK_F12 else code)
+    held = [k for k, on in ((win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift)) if on]
+    for k in [*held, vk]:
+        win32api.keybd_event(k, 0, 0, 0)
+    for k in [vk, *reversed(held)]:
+        win32api.keybd_event(k, 0, win32con.KEYEVENTF_KEYUP, 0)
+    time.sleep(0.25)
+
+
+def typist(window):
+    time.sleep(1.5)
+    if win32gui.GetForegroundWindow() != window.GetHandle():
+        problems.append("the window is not in front")
+    for name, ways in PRESS.items():
+        for code, ctrl, shift in ways:
+            hits.clear()
+            key(code, ctrl, shift)
+            if name != "devices" and hits != [METHOD.get(name, "on_run")]:
+                problems.append(f"{name}: {code} gave {hits}")
+    wx.CallAfter(window.device_choice.SetFocus)
+    time.sleep(0.3)
+    for _ in range(12):                                    # Tab goes round
+        wx.CallAfter(lambda: focus.append(wx.Window.FindFocus()))
+        key(wx.WXK_TAB)
+    if len({id(f) for f in focus if f}) < 6:
+        problems.append(f"Tab reached only {len({id(f) for f in focus if f})} controls")
+    wx.CallAfter(window.Destroy)
+    wx.CallAfter(wx.GetApp().ExitMainLoop)
+
+
+if __name__ == "__main__":
+    app = wx.App(redirect=False)
+    settings = Settings()
+    settings.update(asked_install=True)
+    window = MainWindow(FakeAdb(FakePhone()), settings, poll=False)
+    for name in set(METHOD.values()):
+        setattr(window, name, lambda *a, _n=name, **k: hits.append(_n))
+    window.pages[0].on_run = lambda: hits.append("on_run")
+    window.Show()
+    window.Raise()
+    threading.Thread(target=typist, args=(window,), daemon=True).start()
+    app.MainLoop()
+    print("\n".join(problems) or f"All {sum(len(w) for w in PRESS.values())} key presses worked, and Tab reached {len({id(f) for f in focus if f})} controls.")
+    os._exit(1 if problems else 0)

@@ -1,0 +1,912 @@
+[
+{
+"name": "COARSE_LOCATION",
+"permission": "ACCESS_COARSE_LOCATION",
+"default": "allowed"
+},
+{
+"name": "FINE_LOCATION",
+"permission": "ACCESS_FINE_LOCATION",
+"default": "allowed"
+},
+{
+"name": "GPS",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "VIBRATE",
+"permission": "VIBRATE",
+"default": "allowed"
+},
+{
+"name": "READ_CONTACTS",
+"permission": "READ_CONTACTS",
+"default": "allowed"
+},
+{
+"name": "WRITE_CONTACTS",
+"permission": "WRITE_CONTACTS",
+"default": "allowed"
+},
+{
+"name": "READ_CALL_LOG",
+"permission": "READ_CALL_LOG",
+"default": "allowed"
+},
+{
+"name": "WRITE_CALL_LOG",
+"permission": "WRITE_CALL_LOG",
+"default": "allowed"
+},
+{
+"name": "READ_CALENDAR",
+"permission": "READ_CALENDAR",
+"default": "allowed"
+},
+{
+"name": "WRITE_CALENDAR",
+"permission": "WRITE_CALENDAR",
+"default": "allowed"
+},
+{
+"name": "WIFI_SCAN",
+"permission": "ACCESS_WIFI_STATE",
+"default": "allowed"
+},
+{
+"name": "POST_NOTIFICATION",
+"permission": "POST_NOTIFICATIONS",
+"default": "allowed"
+},
+{
+"name": "NEIGHBORING_CELLS",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "CALL_PHONE",
+"permission": "CALL_PHONE",
+"default": "allowed"
+},
+{
+"name": "READ_SMS",
+"permission": "READ_SMS",
+"default": "allowed"
+},
+{
+"name": "WRITE_SMS",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "RECEIVE_SMS",
+"permission": "RECEIVE_SMS",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_EMERGENCY_BROADCAST",
+"permission": "RECEIVE_EMERGENCY_BROADCAST",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_MMS",
+"permission": "RECEIVE_MMS",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_WAP_PUSH",
+"permission": "RECEIVE_WAP_PUSH",
+"default": "allowed"
+},
+{
+"name": "SEND_SMS",
+"permission": "SEND_SMS",
+"default": "allowed"
+},
+{
+"name": "READ_ICC_SMS",
+"permission": "READ_SMS",
+"default": "allowed"
+},
+{
+"name": "WRITE_ICC_SMS",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "WRITE_SETTINGS",
+"permission": "WRITE_SETTINGS",
+"default": ""
+},
+{
+"name": "SYSTEM_ALERT_WINDOW",
+"permission": "SYSTEM_ALERT_WINDOW",
+"default": ""
+},
+{
+"name": "ACCESS_NOTIFICATIONS",
+"permission": "ACCESS_NOTIFICATIONS",
+"default": ""
+},
+{
+"name": "CAMERA",
+"permission": "CAMERA",
+"default": "allowed"
+},
+{
+"name": "RECORD_AUDIO",
+"permission": "RECORD_AUDIO",
+"default": "allowed"
+},
+{
+"name": "PLAY_AUDIO",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_CLIPBOARD",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "WRITE_CLIPBOARD",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "TAKE_MEDIA_BUTTONS",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "TAKE_AUDIO_FOCUS",
+"permission": "",
+"default": "foreground"
+},
+{
+"name": "AUDIO_MASTER_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_VOICE_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_RING_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_MEDIA_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_ALARM_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_NOTIFICATION_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_BLUETOOTH_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "WAKE_LOCK",
+"permission": "WAKE_LOCK",
+"default": "allowed"
+},
+{
+"name": "MONITOR_LOCATION",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "MONITOR_HIGH_POWER_LOCATION",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "GET_USAGE_STATS",
+"permission": "PACKAGE_USAGE_STATS",
+"default": ""
+},
+{
+"name": "MUTE_MICROPHONE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "TOAST_WINDOW",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "PROJECT_MEDIA",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "ACTIVATE_VPN",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "WRITE_WALLPAPER",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "ASSIST_STRUCTURE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "ASSIST_SCREENSHOT",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_PHONE_STATE",
+"permission": "READ_PHONE_STATE",
+"default": "allowed"
+},
+{
+"name": "ADD_VOICEMAIL",
+"permission": "ADD_VOICEMAIL",
+"default": "allowed"
+},
+{
+"name": "USE_SIP",
+"permission": "USE_SIP",
+"default": "allowed"
+},
+{
+"name": "PROCESS_OUTGOING_CALLS",
+"permission": "PROCESS_OUTGOING_CALLS",
+"default": "allowed"
+},
+{
+"name": "USE_FINGERPRINT",
+"permission": "USE_FINGERPRINT",
+"default": "allowed"
+},
+{
+"name": "BODY_SENSORS",
+"permission": "BODY_SENSORS",
+"default": "allowed"
+},
+{
+"name": "READ_CELL_BROADCASTS",
+"permission": "READ_CELL_BROADCASTS",
+"default": "allowed"
+},
+{
+"name": "MOCK_LOCATION",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "READ_EXTERNAL_STORAGE",
+"permission": "READ_EXTERNAL_STORAGE",
+"default": "allowed"
+},
+{
+"name": "WRITE_EXTERNAL_STORAGE",
+"permission": "WRITE_EXTERNAL_STORAGE",
+"default": "allowed"
+},
+{
+"name": "TURN_SCREEN_ON",
+"permission": "TURN_SCREEN_ON",
+"default": "default"
+},
+{
+"name": "GET_ACCOUNTS",
+"permission": "GET_ACCOUNTS",
+"default": "allowed"
+},
+{
+"name": "RUN_IN_BACKGROUND",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "AUDIO_ACCESSIBILITY_VOLUME",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_PHONE_NUMBERS",
+"permission": "READ_PHONE_NUMBERS",
+"default": "allowed"
+},
+{
+"name": "REQUEST_INSTALL_PACKAGES",
+"permission": "REQUEST_INSTALL_PACKAGES",
+"default": ""
+},
+{
+"name": "PICTURE_IN_PICTURE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "INSTANT_APP_START_FOREGROUND",
+"permission": "INSTANT_APP_FOREGROUND_SERVICE",
+"default": ""
+},
+{
+"name": "ANSWER_PHONE_CALLS",
+"permission": "ANSWER_PHONE_CALLS",
+"default": "allowed"
+},
+{
+"name": "RUN_ANY_IN_BACKGROUND",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "CHANGE_WIFI_STATE",
+"permission": "CHANGE_WIFI_STATE",
+"default": "allowed"
+},
+{
+"name": "REQUEST_DELETE_PACKAGES",
+"permission": "REQUEST_DELETE_PACKAGES",
+"default": "allowed"
+},
+{
+"name": "BIND_ACCESSIBILITY_SERVICE",
+"permission": "BIND_ACCESSIBILITY_SERVICE",
+"default": "allowed"
+},
+{
+"name": "ACCEPT_HANDOVER",
+"permission": "ACCEPT_HANDOVER",
+"default": "allowed"
+},
+{
+"name": "MANAGE_IPSEC_TUNNELS",
+"permission": "MANAGE_IPSEC_TUNNELS",
+"default": "errored"
+},
+{
+"name": "START_FOREGROUND",
+"permission": "FOREGROUND_SERVICE",
+"default": "allowed"
+},
+{
+"name": "BLUETOOTH_SCAN",
+"permission": "BLUETOOTH_SCAN",
+"default": "allowed"
+},
+{
+"name": "USE_BIOMETRIC",
+"permission": "USE_BIOMETRIC",
+"default": "allowed"
+},
+{
+"name": "ACTIVITY_RECOGNITION",
+"permission": "ACTIVITY_RECOGNITION",
+"default": "allowed"
+},
+{
+"name": "SMS_FINANCIAL_TRANSACTIONS",
+"permission": "SMS_FINANCIAL_TRANSACTIONS",
+"default": ""
+},
+{
+"name": "READ_MEDIA_AUDIO",
+"permission": "READ_MEDIA_AUDIO",
+"default": "allowed"
+},
+{
+"name": "WRITE_MEDIA_AUDIO",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "READ_MEDIA_VIDEO",
+"permission": "READ_MEDIA_VIDEO",
+"default": "allowed"
+},
+{
+"name": "WRITE_MEDIA_VIDEO",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "READ_MEDIA_IMAGES",
+"permission": "READ_MEDIA_IMAGES",
+"default": "allowed"
+},
+{
+"name": "WRITE_MEDIA_IMAGES",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "LEGACY_STORAGE",
+"permission": "",
+"default": ""
+},
+{
+"name": "ACCESS_ACCESSIBILITY",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_DEVICE_IDENTIFIERS",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "ACCESS_MEDIA_LOCATION",
+"permission": "ACCESS_MEDIA_LOCATION",
+"default": "allowed"
+},
+{
+"name": "QUERY_ALL_PACKAGES",
+"permission": "",
+"default": ""
+},
+{
+"name": "MANAGE_EXTERNAL_STORAGE",
+"permission": "MANAGE_EXTERNAL_STORAGE",
+"default": ""
+},
+{
+"name": "INTERACT_ACROSS_PROFILES",
+"permission": "INTERACT_ACROSS_PROFILES",
+"default": ""
+},
+{
+"name": "ACTIVATE_PLATFORM_VPN",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "LOADER_USAGE_STATS",
+"permission": "LOADER_USAGE_STATS",
+"default": ""
+},
+{
+"name": "AUTO_REVOKE_PERMISSIONS_IF_UNUSED",
+"permission": "",
+"default": ""
+},
+{
+"name": "AUTO_REVOKE_MANAGED_BY_INSTALLER",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "NO_ISOLATED_STORAGE",
+"permission": "",
+"default": "errored"
+},
+{
+"name": "PHONE_CALL_MICROPHONE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "PHONE_CALL_CAMERA",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RECORD_AUDIO_HOTWORD",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "MANAGE_ONGOING_CALLS",
+"permission": "MANAGE_ONGOING_CALLS",
+"default": ""
+},
+{
+"name": "MANAGE_CREDENTIALS",
+"permission": "",
+"default": ""
+},
+{
+"name": "USE_ICC_AUTH_WITH_DEVICE_IDENTIFIER",
+"permission": "USE_ICC_AUTH_WITH_DEVICE_IDENTIFIER",
+"default": ""
+},
+{
+"name": "RECORD_AUDIO_OUTPUT",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "SCHEDULE_EXACT_ALARM",
+"permission": "SCHEDULE_EXACT_ALARM",
+"default": ""
+},
+{
+"name": "FINE_LOCATION_SOURCE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "COARSE_LOCATION_SOURCE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "MANAGE_MEDIA",
+"permission": "MANAGE_MEDIA",
+"default": ""
+},
+{
+"name": "BLUETOOTH_CONNECT",
+"permission": "BLUETOOTH_CONNECT",
+"default": "allowed"
+},
+{
+"name": "UWB_RANGING",
+"permission": "UWB_RANGING",
+"default": "allowed"
+},
+{
+"name": "ACTIVITY_RECOGNITION_SOURCE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "BLUETOOTH_ADVERTISE",
+"permission": "BLUETOOTH_ADVERTISE",
+"default": "allowed"
+},
+{
+"name": "RECORD_INCOMING_PHONE_AUDIO",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "NEARBY_WIFI_DEVICES",
+"permission": "NEARBY_WIFI_DEVICES",
+"default": "allowed"
+},
+{
+"name": "ESTABLISH_VPN_SERVICE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "ESTABLISH_VPN_MANAGER",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "ACCESS_RESTRICTED_SETTINGS",
+"permission": "",
+"default": "default"
+},
+{
+"name": "RECEIVE_SOUNDTRIGGER_AUDIO",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_EXPLICIT_USER_INTERACTION_AUDIO",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RUN_USER_INITIATED_JOBS",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_MEDIA_VISUAL_USER_SELECTED",
+"permission": "READ_MEDIA_VISUAL_USER_SELECTED",
+"default": "allowed"
+},
+{
+"name": "SYSTEM_EXEMPT_FROM_SUSPENSION",
+"permission": "",
+"default": ""
+},
+{
+"name": "SYSTEM_EXEMPT_FROM_DISMISSIBLE_NOTIFICATIONS",
+"permission": "",
+"default": ""
+},
+{
+"name": "READ_WRITE_HEALTH_DATA",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "FOREGROUND_SERVICE_SPECIAL_USE",
+"permission": "FOREGROUND_SERVICE_SPECIAL_USE",
+"default": ""
+},
+{
+"name": "SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS",
+"permission": "",
+"default": ""
+},
+{
+"name": "SYSTEM_EXEMPT_FROM_HIBERNATION",
+"permission": "",
+"default": ""
+},
+{
+"name": "SYSTEM_EXEMPT_FROM_ACTIVITY_BG_START_RESTRICTION",
+"permission": "",
+"default": ""
+},
+{
+"name": "CAPTURE_CONSENTLESS_BUGREPORT_ON_USERDEBUG_BUILD",
+"permission": "CAPTURE_CONSENTLESS_BUGREPORT_ON_USERDEBUG_BUILD",
+"default": ""
+},
+{
+"name": "DEPRECATED_2",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "USE_FULL_SCREEN_INTENT",
+"permission": "USE_FULL_SCREEN_INTENT",
+"default": ""
+},
+{
+"name": "CAMERA_SANDBOXED",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RECORD_AUDIO_SANDBOXED",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_SANDBOX_TRIGGER_AUDIO",
+"permission": "RECEIVE_SANDBOX_TRIGGER_AUDIO",
+"default": "default"
+},
+{
+"name": "DEPRECATED_3",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "CREATE_ACCESSIBILITY_OVERLAY",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "MEDIA_ROUTING_CONTROL",
+"permission": "MEDIA_ROUTING_CONTROL",
+"default": ""
+},
+{
+"name": "ENABLE_MOBILE_DATA_BY_USER",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "OP_RESERVED_FOR_TESTING",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RAPID_CLEAR_NOTIFICATIONS_BY_LISTENER",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_SYSTEM_GRAMMATICAL_GENDER",
+"permission": "READ_SYSTEM_GRAMMATICAL_GENDER",
+"default": ""
+},
+{
+"name": "DEPRECATED_4",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "ARCHIVE_ICON_OVERLAY",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "UNARCHIVAL_CONFIRMATION",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "EMERGENCY_LOCATION",
+"permission": "LOCATION_BYPASS",
+"default": "allowed"
+},
+{
+"name": "RECEIVE_SENSITIVE_NOTIFICATIONS",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "READ_HEART_RATE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_SKIN_TEMPERATURE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "RANGING",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_OXYGEN_SATURATION",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "WRITE_SYSTEM_PREFERENCES",
+"permission": "",
+"default": ""
+},
+{
+"name": "CONTROL_AUDIO",
+"permission": "",
+"default": "foreground"
+},
+{
+"name": "CONTROL_AUDIO_PARTIAL",
+"permission": "",
+"default": "foreground"
+},
+{
+"name": "EYE_TRACKING_COARSE",
+"permission": "",
+"default": ""
+},
+{
+"name": "EYE_TRACKING_FINE",
+"permission": "",
+"default": ""
+},
+{
+"name": "FACE_TRACKING",
+"permission": "",
+"default": ""
+},
+{
+"name": "HAND_TRACKING",
+"permission": "",
+"default": ""
+},
+{
+"name": "HEAD_TRACKING",
+"permission": "",
+"default": ""
+},
+{
+"name": "SCENE_UNDERSTANDING_COARSE",
+"permission": "",
+"default": ""
+},
+{
+"name": "SCENE_UNDERSTANDING_FINE",
+"permission": "",
+"default": ""
+},
+{
+"name": "POST_PROMOTED_NOTIFICATIONS",
+"permission": "POST_PROMOTED_NOTIFICATIONS",
+"default": ""
+},
+{
+"name": "SYSTEM_APPLICATION_OVERLAY",
+"permission": "SYSTEM_APPLICATION_OVERLAY",
+"default": ""
+},
+{
+"name": "READ_CELL_IDENTITY",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_CELL_INFO",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "COMPUTER_CONTROL",
+"permission": "",
+"default": "default"
+},
+{
+"name": "READ_OTP_SMS",
+"permission": "",
+"default": ""
+},
+{
+"name": "ACCESS_LOCAL_NETWORK",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_BLOOD_PRESSURE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_HEART_RATE_VARIABILITY",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_RESPIRATORY_RATE",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_VO2_MAX",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "CONTINUE_ACROSS_DEVICES",
+"permission": "",
+"default": "allowed"
+},
+{
+"name": "READ_SCREEN_CONTEXT",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "READ_RESTRICTED_MESSAGES",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "WRITE_RESTRICTED_MESSAGES",
+"permission": "",
+"default": "ignored"
+},
+{
+"name": "ACCESS_HID",
+"permission": "",
+"default": ""
+},
+{
+"name": "MANAGE_PERIPHERAL_CUSTOMIZATION",
+"permission": "",
+"default": ""
+},
+{
+"name": "MANAGE_CONTACTS",
+"permission": "",
+"default": ""
+},
+{
+"name": "MANAGE_ASSISTANT_AUDIO",
+"permission": "",
+"default": ""
+},
+{
+"name": "START_ACTIVITIES_ON_LOGIN_SCREEN",
+"permission": "",
+"default": ""
+}
+]

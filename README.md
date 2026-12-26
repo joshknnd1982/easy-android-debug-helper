@@ -1,0 +1,311 @@
+# Easy Android Debug Helper
+
+By Josh Kennedy. Free and open source, MIT License.
+
+Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
+
+It does four things that are hard to do any other way:
+
+1. **It gives your phone's screen reader the access it needs.** One button turns on every permission and switch that Android accepts from a PC, for any Android screen reader. Much of that normally needs a rooted phone or the Shizuku app.
+2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
+3. **It brings speech back when a phone goes silent.** If you chose a speech engine that does not work, connect the phone and press F9.
+4. **It installs one app, many apps, or a whole folder of apps at once.**
+
+It also puts more than 500 adb, shell and fastboot commands on pages, by subject, and lists every Android permission. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
+
+- [Download the newest version](https://github.com/joshknnd1982/easy-android-debug-helper/releases/latest)
+- [What is new: the changelog](CHANGELOG.md)
+- [All releases](https://github.com/joshknnd1982/easy-android-debug-helper/releases)
+- [Report a problem or ask for something](https://github.com/joshknnd1982/easy-android-debug-helper/issues)
+
+## Please read: how it was tested
+
+The author has no Android device to test with. The program was tested with a simulated phone, with Google's real adb program, and by checking its commands in Android's own source code. It has not yet been tried on a real phone, TV or watch by its author. If something does not work on your device, please open an issue. The Save problem report button writes a file that helps to find the cause.
+
+## Which PCs it works on
+
+Windows 10 and Windows 11, on every kind of processor:
+
+- 64-bit Intel and AMD
+- 32-bit Intel and AMD (Windows 10)
+- ARM64, for example Snapdragon PCs
+
+The installer holds a build for each kind and picks the right one. Nothing else is needed: Python is inside.
+
+Two limits. Windows in S mode only runs programs from the Microsoft Store, so S mode must be turned off first. And a phone on a USB cable sometimes needs a driver from its maker; for ARM PCs some makers have none, so use Wi-Fi there.
+
+## Install
+
+1. Download the file that ends in `setup.exe` from the [newest release](https://github.com/joshknnd1982/easy-android-debug-helper/releases/latest).
+2. Open it. Windows may say that it protected your PC, because the program is new and not signed with a paid certificate. Choose More info, then Run anyway. You can compare the file with the checksum in the release first.
+3. Follow the steps. No administrator rights are needed.
+4. The Start menu gets two entries: Easy Android Debug Helper, and Android speech rescue, which brings speech back as soon as a phone is connected.
+
+There are also portable zip files, one for each kind of processor. Unpack one anywhere and start `EasyAndroidDebugHelper.exe`.
+
+To remove the program, use Installed apps in Windows Settings. The whole program folder and the downloaded Android tools are deleted. It asks whether your settings should be deleted too; No is the default answer.
+
+## First start
+
+1. The program looks for Google's Android platform tools, which hold adb. If they are not on your PC, it offers to download them from Google and install them for you. The download is checked against Google's own checksum.
+2. It looks for a connected device. If there is none, the **Device and setup** page has the steps for turning on developer mode, USB debugging and Wi-Fi debugging. The steps are written for people who use a screen reader; see the next part. Choose what kind of device you have: there are separate steps for most phones, Samsung, Xiaomi, Oppo, Realme, OnePlus, Huawei, Google TV and Android TV, Fire TV, other TV boxes, watches, cars, headsets, Chromebooks and emulators.
+3. If Windows sees your phone but USB debugging is off, the program says so, with the phone's name.
+4. The device asks: Allow USB debugging? Unlock it and wait until you hear the question. Swipe right to Always allow from this computer and double tap, then swipe right to Allow and double tap. On a TV, use the arrow buttons and OK.
+
+After that the Status field says which device is ready. You can connect several devices and choose one in the Device list.
+
+### Steps in the commands of your screen reader
+
+On the Device and setup page you choose three things: the kind of device, USB or Wi-Fi, and which screen reader the device uses. The steps then say exactly what to do and what you will hear.
+
+- For **TalkBack** and **SandFly**, the steps start with the gestures you need: next item, activate, scroll, back, home, moving by headings and searching the screen.
+- For **SReader**, **Jieshuo**, **VoiceView** and others, the steps use the gestures they have in common: swipe right and double tap. They say where a screen reader may differ.
+- For TVs and boxes, the steps use the buttons of the remote control, and say how to turn TalkBack or VoiceView on with the remote.
+- If somebody who can see helps you, choose that. The steps then use ordinary taps.
+- For your PC, the text begins with the key that makes NVDA, JAWS or Narrator read all of it.
+
+No step depends on seeing where something is on the screen.
+
+### Wi-Fi
+
+The same page pairs with a device by its six digit code, connects to an address, finds devices on your network, and can switch a device from the USB cable to Wi-Fi with one button. This is the usual way for TVs, TV boxes and watches.
+
+## Set up a new screen reader and speech engine
+
+By hand, a screen reader that did not come from a store means many steps: allow restricted settings, find it in the accessibility settings, turn it on, confirm a warning, allow permission after permission, and choose the speech engine somewhere else. This program does it in one go, over USB or Wi-Fi:
+
+1. On the Sideload apps page, add the files of the screen reader and the speech engine, and press Install all.
+2. The program notices what they are and asks which screen reader and which speech engine to use. The new ones are already chosen. Press Set up now.
+3. It lifts the restricted settings block, gives the screen reader all the access it asks for, turns it on, turns the old one off, and makes the new speech engine the default.
+4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again and you hear the reason.
+5. It asks whether the device speaks. If you say No, everything goes back to how it was, and the program offers to open the engine's app, because some engines need a voice to be downloaded first.
+
+For apps that are already on the device, press **F8** on any page.
+
+Some limits are Android's own. A PC cannot finish an app's first start questions, for example a gesture choice or a tutorial; the program opens the app so you can answer them, now with speech. And on Android 17, **Advanced Protection** blocks accessibility apps that their maker did not mark as an accessibility tool. The program tells you when that is the reason.
+
+## Screen reader access
+
+This page asks the device which apps are accessibility services, puts screen readers first, and shows what each one may do. Because it asks the device, it works with every Android screen reader, also with new ones. Names it knows already: <!-- readers: start -->
+AudioRealm Reader, Ferda Screen Reader, Jieshuo (Commentary), Karsa, Nvdroid, Ramtalk, SandFly, SReader, TalkBack, TalkBack (open source build), TalkBack (Samsung), Voice Assistant (Samsung), VoiceUnder
+<!-- readers: end -->
+
+**Turn on everything** gives the chosen app all of the access below that the app asks for, and then every other permission it asks for that a PC may grant. **Turn on everything for all screen readers** does this for each one on the device. You can also turn single items on and off.
+
+When you turn on one screen reader, the program turns off another one that is running, so that two do not speak at once. Other accessibility services stay on.
+
+For example, for SandFly this includes the same thing as these two commands, and more:
+
+```
+adb shell pm grant io.github.aaron_gh.sandfly android.permission.DUMP
+adb shell appops set io.github.aaron_gh.sandfly MANAGE_ONGOING_CALLS allow
+```
+
+What it can turn on:
+
+<!-- access: start -->
+- **Turn the screen reader itself on**. Adds the app's accessibility service to the list of services that are on. This works without touching the screen.
+- **Start it with the volume keys**. Holding both volume keys turns this screen reader on or off, also on the lock screen. On a TV remote it is usually Back and Down together.
+- **Allow restricted settings**. Android 13 and later can block an app that was not installed from a store from becoming an accessibility service. This removes the block. Android's name: ACCESS_RESTRICTED_SETTINGS switch.
+- **Change secure settings**. The most useful one. The screen reader can turn itself on again, switch the speech engine and change accessibility settings by itself. Android's name: WRITE_SECURE_SETTINGS.
+- **Read system state**. Lets the screen reader ask Android for details that normal apps cannot see, such as the window or activity on the screen. Android's name: DUMP.
+- **See and control phone calls**. The screen reader can know about calls in progress and answer, hang up or mute them. Android's name: MANAGE_ONGOING_CALLS switch.
+- **Use Shizuku**. Shizuku lends an app some of the rights that adb has. The Shizuku app must be installed and running; the Start Shizuku button does that. Android's name: Shizuku permission.
+- **Read the system log**. Some screen readers use the log to notice events that Android does not announce. Android's name: READ_LOGS.
+- **See which app is in use**. Helps the screen reader know which app is in front, for settings that differ from app to app. Android's name: PACKAGE_USAGE_STATS, GET_USAGE_STATS switch.
+- **Show windows on top of other apps**. Needed for on-screen menus, virtual screens and speech history windows. Android's name: SYSTEM_ALERT_WINDOW, SYSTEM_ALERT_WINDOW switch.
+- **Draw accessibility overlays**. Lets the service draw its focus rectangle and its own touch areas. Android's name: CREATE_ACCESSIBILITY_OVERLAY switch.
+- **Read the screen as a picture without asking**. Text recognition and picture description work without the Start recording question each time. Android's name: PROJECT_MEDIA switch.
+- **Read notifications**. Turns on notification access, so messages can be read, kept in a history and dismissed.
+- **Read notifications that hold one-time codes**. Android 15 and later hide login codes from notification readers. This shows them to the screen reader. Android's name: RECEIVE_SENSITIVE_NOTIFICATIONS switch.
+- **Control Do Not Disturb**. The screen reader can read and change Do Not Disturb.
+- **Show its own notifications**. Needed on Android 13 and later, also for its permanent notification. Android's name: POST_NOTIFICATIONS, POST_NOTIFICATION switch.
+- **Never sleep to save battery**. Stops Android from pausing the screen reader. This is a common cause of a screen reader that goes silent.
+- **Always allowed to run in the background**. Stops background limits for the app. Android's name: RUN_ANY_IN_BACKGROUND switch, RUN_IN_BACKGROUND switch, START_FOREGROUND switch.
+- **Exempt from power, sleep and freezing limits**. Extra protection on Android 14 and later. Some phones refuse it; that does no harm. Android's name: SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS switch, SYSTEM_EXEMPT_FROM_HIBERNATION switch, SYSTEM_EXEMPT_FROM_SUSPENSION switch.
+- **Keep permissions even if the app is not opened**. Android takes permissions away from apps that look unused. A screen reader is rarely opened, so this protects it. Android's name: AUTO_REVOKE_PERMISSIONS_IF_UNUSED switch.
+- **Use long presses of the volume keys**. The screen reader can receive a long press of a volume key, also when the screen is off. Android's name: SET_VOLUME_KEY_LONG_PRESS_LISTENER.
+- **Use headset and media buttons**. The screen reader can receive headset and media buttons before music apps do. Android's name: SET_MEDIA_KEY_LISTENER.
+- **Change the accessibility volume**. Speech volume can be changed apart from music volume. Android's name: AUDIO_ACCESSIBILITY_VOLUME switch.
+- **Lower other sounds and use media buttons**. Needed to make music quieter while speech plays. Android's name: TAKE_AUDIO_FOCUS switch, TAKE_MEDIA_BUTTONS switch, PLAY_AUDIO switch.
+- **Control sound from the background**. Newer Android versions limit sound control by apps that are not on the screen. Android's name: CONTROL_AUDIO switch, CONTROL_AUDIO_PARTIAL switch.
+- **Read and write the clipboard**. For copying the last spoken phrase and reading what was copied. Android's name: READ_CLIPBOARD switch, WRITE_CLIPBOARD switch.
+- **Change system settings**. Brightness, sounds, screen timeout and similar settings. Android's name: WRITE_SETTINGS switch.
+- **Change settings of the Settings app**. Android 16 and later. Android's name: WRITE_SYSTEM_PREFERENCES switch.
+- **Talk to braille displays and other USB or Bluetooth input devices**. Newest Android versions only. Direct access to HID braille displays. Android's name: ACCESS_HID switch.
+- **Connect to Bluetooth devices**. Needed for braille displays and keyboards on Android 12 and later. Android's name: BLUETOOTH_CONNECT, BLUETOOTH_CONNECT switch.
+- **Find Bluetooth devices**. Needed to find a new braille display on Android 12 and later. Android's name: BLUETOOTH_SCAN, BLUETOOTH_SCAN switch.
+- **Precise location**. Older Android versions need it to find Bluetooth braille displays. Also used for Where am I commands. Android's name: ACCESS_FINE_LOCATION.
+- **Approximate location**. Used by some screen readers to find Bluetooth devices. Android's name: ACCESS_COARSE_LOCATION.
+- **Know when a call comes in**. Lets speech stop or change during calls, and lets the caller be announced. Android's name: READ_PHONE_STATE.
+- **Answer and end calls**. For the gesture that answers or ends a call. Android's name: ANSWER_PHONE_CALLS.
+- **Start phone calls**. For call commands inside the screen reader. Android's name: CALL_PHONE.
+- **Read this phone's own numbers**. Tells SIM cards apart. Android's name: READ_PHONE_NUMBERS.
+- **Read the call history**. Caller number for announcements on Android 9 and later. Android's name: READ_CALL_LOG.
+- **Read contacts**. Speaks the caller's name in place of the number. Android's name: READ_CONTACTS.
+- **Read text messages**. For screen readers that can read messages aloud. Android's name: READ_SMS.
+- **Notice new text messages**. For announcing a new message. Android's name: RECEIVE_SMS.
+- **Read the calendar**. For screen readers that speak the next appointment. Android's name: READ_CALENDAR.
+- **Use the microphone**. For voice commands and dictation. Android's name: RECORD_AUDIO.
+- **Use the camera**. For light detection and describing pictures. Android's name: CAMERA.
+- **Find nearby Wi-Fi devices**. For features that work over a local connection. Android's name: NEARBY_WIFI_DEVICES.
+- **Use the local network**. Newest Android versions ask for this before an app can reach a computer in the home. Android's name: ACCESS_LOCAL_NETWORK.
+- **Read sound files**. For your own sound themes on Android 13 and later. Android's name: READ_MEDIA_AUDIO.
+- **Read pictures**. For describing saved pictures on Android 13 and later. Android's name: READ_MEDIA_IMAGES.
+- **Read shared files**. Sound themes, labels and backups on Android 12 and earlier. Android's name: READ_EXTERNAL_STORAGE.
+- **Write shared files**. Backups on Android 10 and earlier. Android's name: WRITE_EXTERNAL_STORAGE.
+- **Read and write all shared files**. For backups, scripts, sound themes and labels in your own folders on Android 11 and later. Android's name: MANAGE_EXTERNAL_STORAGE switch.
+- **Turn the screen on**. The screen can wake for a call or alarm so it can be read. Android's name: TURN_SCREEN_ON switch.
+- **Show full-screen alerts**. Calls and alarms over the lock screen. Android's name: USE_FULL_SCREEN_INTENT switch.
+- **Use exact alarms**. Spoken clock and timers at the right minute. Android's name: SCHEDULE_EXACT_ALARM switch.
+- **Install its own updates and add-ons**. For screen readers that update themselves or install add-ons. Android's name: REQUEST_INSTALL_PACKAGES switch.
+- **Choose where sound plays**. Speaker, headset or Bluetooth. Android's name: MEDIA_ROUTING_CONTROL switch.
+- **Work with the phone's other users**. Helps with work profiles and second users. Android's name: INTERACT_ACROSS_USERS.
+- **Change language and screen configuration**. For language switching by the screen reader. Android's name: CHANGE_CONFIGURATION.
+- **Turn animations off**. Fewer animations make focus faster. Android's name: SET_ANIMATION_SCALE.
+- **Control screen brightness fully**. For a dark screen or screen curtain. Android's name: CONFIGURE_DISPLAY_BRIGHTNESS.
+- **Read detailed battery information**. For speaking battery health and use. Android's name: BATTERY_STATS.
+- **Allowed to be an accessibility service**. The basic switches behind every accessibility service. They are normally on. Android's name: BIND_ACCESSIBILITY_SERVICE switch, ACCESS_ACCESSIBILITY switch.
+<!-- access: end -->
+
+The page can also start Shizuku from the PC, and allow an app to use it.
+
+Some rights stay closed to adb and to Shizuku: Android gives them only to apps signed by the phone's maker. The page names them. On some phones one more switch is needed first. Xiaomi: USB debugging (Security settings). Oppo, Realme and OnePlus: Disable permission monitoring. The program says so when it meets such a phone.
+
+## Speech rescue
+
+Press **F9** on any page, or start Android speech rescue from the Start menu. The program then:
+
+1. reads which speech engine was set, and remembers it so that you can undo everything;
+2. chooses a working engine: Google's, then another built-in one, then any other;
+3. turns the engine on if it was turned off, or puts it back if it was removed;
+4. sets it as the default engine, and repairs an impossible speech rate or pitch;
+5. raises the accessibility and media volume if they are too low;
+6. restarts the engine and the screen reader, or starts one if none is on;
+7. wakes the screen and sends a test notification, so the phone says something.
+
+Still silent? **Try the next engine** goes through all engines. You can also choose one from a list.
+
+**Do this today: press Prepare for a rescue.** A silent phone cannot read you the question Allow USB debugging, so the phone must already trust your PC. Android forgets a PC after 7 days without a connection. Prepare removes that limit and remembers your present engine and screen reader.
+
+If the phone never trusted your PC, ask the phone's assistant by voice to turn on TalkBack, or connect a keyboard to the phone and unlock it. Press Tab to move through Always allow from this computer, Cancel and Allow, Space to check the box, and Enter to choose Allow.
+
+## Sideload apps
+
+Add one file, several files, or a folder with all folders inside it, and press Install all.
+
+- It accepts .apk files, and the bundles .apks, .apkm and .xapk.
+- Files that are parts of the same app are found and installed together. For bundles, the parts for your device's processor are chosen.
+- One failure never stops the rest. Each failure gets a reason in plain words, for example that a newer version is already installed.
+- If a screen reader or speech engine is among them, the program offers to set it up afterwards.
+- Options: give all permissions, allow older versions, allow test versions, allow very old apps, and mark the apps as installed by the Play Store.
+
+## Permissions
+
+Every permission in Android 17, 1569 in all, with cars and health data included, in categories. Screen reader essentials come first. For each permission you hear what it does, its name on the phone, and whether a PC can grant it, whether Android gives it automatically, or whether it is reserved for the system.
+
+Choose an app to see which permissions it asks for and which it has. Grant or revoke one, or grant a whole list. The program can also read the extra permissions that only your device has.
+
+## All pages
+
+Besides Device and setup, Speech rescue, Screen reader access, Permissions and Sideload apps, there is one page for each subject:
+
+<!-- pages: start -->
+- **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page.
+- **Opening, stopping and running apps**, 32 commands. Start apps and screens, stop apps, and control what runs in the background.
+- **Installing, advanced**, 12 commands. Every install command adb has. For normal use the Sideload apps page is easier.
+- **App switches (app-ops)**, 16 commands. Finer switches than permissions: what each app may do at this moment.
+- **Accessibility settings**, 33 commands. Screen reader services, magnification, colors, captions, touch timing and keyboard help.
+- **Speech settings**, 14 commands. Speech engine, rate and pitch. In an emergency use the Speech rescue page.
+- **Sound and media**, 20 commands. Volumes, ringer, media buttons and sound devices.
+- **Calls, messages and notifications**, 25 commands. Calls, SIM cards, text messages, contacts, notifications and Do Not Disturb.
+- **Screen and pictures**, 27 commands. Screenshots, recordings, brightness, size, rotation and dark mode.
+- **Buttons, touch and typing**, 22 commands. Press buttons, type text and touch the screen from this PC.
+- **Files and storage**, 23 commands. Copy files between this PC and the device, and work with files on the device.
+- **Wi-Fi, Bluetooth and networks**, 26 commands. Turn connections on and off, join networks and test them.
+- **Battery and power**, 16 commands. Battery state, battery saver, sleep and test values.
+- **System settings, time and language**, 18 commands. Read and change any setting Android stores.
+- **Users, roles and administration**, 24 commands. More than one user, work profiles, default apps and device owners.
+- **Information and problem finding**, 27 commands. What the device is, what it is doing, logs and full bug reports.
+- **TV and set-top box**, 19 commands. Remote control buttons, inputs, HDMI control and TV settings. For Android TV, Google TV, Fire TV and TV boxes.
+- **Watches, cars and other devices**, 13 commands. Commands for Wear OS watches, Android Automotive, headsets and Chromebooks.
+- **Backup and restore**, 9 commands. Save app data to this PC and control Android's own backup.
+- **Restart, recovery and system updates**, 12 commands. Restart the device in different ways and install official update files.
+- **Connections and adb server**, 32 commands. Wired and wireless connections, port forwarding and adb's own server.
+- **Developer and testing**, 29 commands. For people who write or test apps.
+- **Fastboot (bootloader)**, 32 commands. For a device in bootloader or fastbootd mode. Most of these commands can erase or break a device.
+- **Other Android tools for this PC**, 15 commands. Extra programs. Each works when it is installed. scrcpy is the most useful: it plays the phone's sound, speech too, on this PC.
+<!-- pages: end -->
+
+Each of these pages has a list of commands, an explanation, labeled fields, the exact command that will run, and a Run button. Commands that can delete or break something ask first, and No is the default answer. All commands are in [the list of commands](docs/COMMANDS-1.md).
+
+The last page, **Any command**, takes any adb, shell or fastboot command, also several lines copied from a web page. It can ask your device which services, programs, settings and properties it has, show their help, and open a normal shell window.
+
+Useful to know: with the free program scrcpy, which the page Other Android tools for this PC can install, you can hear your phone's sound and its screen reader on your PC, and use the PC's keyboard as a keyboard for the phone.
+
+## Keys
+
+The Help window (F1) has the same list.
+
+<!-- keys: start -->
+- **Ctrl+Tab** or **Ctrl+Page Down**: Go to the next page.
+- **Ctrl+Shift+Tab** or **Ctrl+Page Up**: Go to the previous page.
+- **Ctrl+1 to Ctrl+9, and Ctrl+0 for the tenth**: Go straight to one of the first ten pages.
+- **Ctrl+G**: Choose a page from a list.
+- **Ctrl+F**: Find any command by words.
+- **Ctrl+R** or **Enter in the command list or in a field**: Run the selected command.
+- **Escape**: Stop the command that is running.
+- **F9** or **Ctrl+Shift+S**: Speech rescue: bring speech back on the phone at once.
+- **F8** or **Ctrl+Shift+N**: Set up a new screen reader or speech engine on the device.
+- **F6** or **Ctrl+O**: Go to the command output, and back again.
+- **F2** or **Ctrl+I**: Say which device is connected and what is running.
+- **Ctrl+D**: Go to the device list.
+- **F5** or **Ctrl+Shift+R**: Look for devices again and read this page again.
+- **Ctrl+S**: Save the command output as a file.
+- **Ctrl+L**: Empty the command output.
+- **Delete** or **Backspace**: Take the selected app off the list, in the list on the Sideload apps page.
+- **F1** or **Ctrl+H**: Show help with these keys.
+- **Alt+F4** or **Ctrl+Q**: Close the program.
+<!-- keys: end -->
+
+Tab and Shift+Tab move between the controls. Every F key also has a second way for laptops without F keys.
+
+## Speech and output
+
+Results go to the Command output box and are spoken briefly: short results in full, long ones as a number of lines. Press F6 to go to the output and F6 again to go back. In Options you can turn speaking off, or have the program go to the output when a command ends.
+
+The program has no voice of its own. It speaks through NVDA, JAWS, or the Windows notification that Narrator reads.
+
+## Privacy
+
+The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. It stays on your PC unless you send it yourself.
+
+## Safety
+
+adb is powerful. Give permissions only to apps you trust: a screen reader with everything turned on can read messages, contacts and calls. Turn off USB debugging on the device if you do not need it. The Fastboot page is for people who know what a bootloader is; most of its commands can erase or break a device.
+
+## Help to make it better
+
+Issues and pull requests are welcome. Reports from real devices help most: say which device, which Android version, which command, and what happened.
+
+To run it from the source you need Python 3.14 or newer on Windows:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+```powershell
+python -m eadh
+```
+
+To run all tests:
+
+```powershell
+python tests/run_all.py
+```
+
+The window tests run on a hidden desktop and do not disturb your screen reader. [docs/PLAN.md](docs/PLAN.md) has the plan, [docs/ADB_AUDIT.md](docs/ADB_AUDIT.md) the audit of all adb commands, [docs/DECISIONS.md](docs/DECISIONS.md) the reasons, and [docs/TESTING.md](docs/TESTING.md) what was tested and how.
+
+## License and thanks
+
+MIT License, Copyright (c) 2026 Josh Kennedy. See [LICENSE](LICENSE). Parts from others are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt): NV Access's controller client, permission texts from the Android Open Source Project, wxPython and Python. Android is a trademark of Google LLC. This program is not made or endorsed by Google.

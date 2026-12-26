@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+build/
+dist/
+out/
+*.log
+*.ab
+token.txt
+.env
+.claude/
+desktop.ini

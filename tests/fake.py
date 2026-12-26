@@ -1,0 +1,261 @@
+"""A simulated phone. It answers the shell commands the program uses, with the same words as a real Android."""
+import re
+import shlex
+import struct
+import zipfile
+
+from eadh.adb import Adb, Device, Result
+
+PERM = "android.permission."
+
+
+class FakePhone:
+    def __init__(self, serial="PHONE1", **more):
+        self.serial, self.state = serial, "device"
+        self.props = {"ro.product.manufacturer": "Google", "ro.product.model": "Pixel 9", "ro.build.version.release": "17", "ro.build.version.sdk": "37",
+                      "ro.build.characteristics": "nosdcard", "ro.product.cpu.abilist": "arm64-v8a,armeabi-v7a"}
+        self.features = ["android.hardware.telephony", "android.hardware.touchscreen"]
+        self.secure = {"tts_default_synth": "com.broken.tts", "enabled_accessibility_services": "com.google.android.marvin.talkback/.TalkBackService", "accessibility_enabled": "1"}
+        self.globals, self.system = {}, {}
+        # package -> dict(system, state, tts service, accessibility service, listener, requested, granted)
+        self.packages = {
+            "com.google.android.tts": dict(system=True, tts=".GoogleTTSService"),
+            "com.broken.tts": dict(system=False, tts=".Broken"),
+            "com.google.android.marvin.talkback": dict(system=True, a11y=".TalkBackService", requested={PERM + "READ_PHONE_STATE"}),
+            "io.github.aaron_gh.sandfly": dict(system=False, a11y=".SandflyService", listener=".Listener", requested={
+                PERM + x for x in ("DUMP", "MANAGE_ONGOING_CALLS", "WRITE_SECURE_SETTINGS", "READ_CONTACTS", "SYSTEM_ALERT_WINDOW", "INTERNET", "INJECT_EVENTS", "BODY_SENSORS")}),
+            "com.example.game": dict(system=False),
+        }
+        self.ops, self.volumes = {}, {3: [9, 15], 10: [0, 15]}
+        self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
+        for key, value in more.items():
+            setattr(self, key, value)
+
+    def ready(self, name):
+        p = self.packages.get(name)
+        return p and p.get("state", "ready") == "ready"
+
+    def services(self, key):
+        return "\n".join(f"  {n}/{p[key]}" for n, p in self.packages.items() if p.get(key) and self.ready(n))
+
+    def shell(self, text):
+        self.log.append(text)
+        if self.state == "unauthorized":
+            return 1, "error: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set"
+        if text.startswith("echo maker="):
+            lines = [f"{m.group(1)}={self.props.get(m.group(2), '')}" for m in re.finditer(r"echo (\w+)=\$\(getprop ([\w.]+)\)", text)]
+            return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"
+        out, code = "", 0
+        for part in re.split(r";\s*(?![^']*'(?:[^']*'[^']*')*[^']*$)", text):
+            code, more = self.one(part.strip())
+            out += more
+        return code, out
+
+    def one(self, text):
+        a = shlex.split(text)
+        if self.refuse and re.search(self.refuse, text):
+            return 255, "Exception occurred while executing 'grant':\njava.lang.SecurityException: grantRuntimePermission: Neither user 2000 nor current process has android.permission.GRANT_RUNTIME_PERMISSIONS.\n"
+        if not a or a[0] in ("trap", "sleep", "input"):
+            return 0, ""
+        if a[0] == "settings":
+            table = {"secure": self.secure, "global": self.globals, "system": self.system}[a[2]] if len(a) > 2 else {}
+            if a[1] == "get":
+                return 0, table.get(a[3], "null") + "\n"
+            if a[1] == "put":
+                table[a[3]] = a[4]
+                return 0, ""
+            if a[1] == "delete":
+                return 0, f"Deleted {int(table.pop(a[3], None) is not None)} rows\n"
+            return 0, "".join(f"{k}={v}\n" for k, v in table.items())
+        if a[0] == "getprop":
+            return 0, self.props.get(a[1], "") + "\n" if len(a) > 1 else "".join(f"[{k}]: [{v}]\n" for k, v in self.props.items())
+        if a[:3] == ["cmd", "package", "query-services"]:
+            key = "tts" if "TTS_SERVICE" in text else "a11y" if "AccessibilityService" in text else "listener"
+            found = self.services(key)
+            return 0, f"{len(found.splitlines())} services found:\n{found}\n" if found else "No services found\n"
+        if a[:3] == ["pm", "list", "packages"]:
+            flag = a[3] if len(a) > 3 else ""
+            def fits(n, p):
+                state = p.get("state", "ready")
+                return {"-3": not p["system"] and state != "removed", "-s": p["system"] and state != "removed", "-d": state == "disabled", "-u": True}.get(flag, state != "removed")
+            return 0, "".join(f"package:{n}\n" for n, p in self.packages.items() if fits(n, p))
+        if a[:3] == ["cmd", "package", "install-existing"]:
+            self.packages[a[3]]["state"] = "ready"
+            return 0, f"Package {a[3]} installed for user: 0\n"
+        if a[:2] == ["pm", "enable"]:
+            self.packages[a[2]]["state"] = "ready"
+            return 0, f"Package {a[2]} new state: enabled\n"
+        if a[0] == "pm" and a[1] in ("grant", "revoke"):
+            p = self.packages.get(a[-2])
+            if p is None:
+                return 255, f"Exception occurred while executing 'grant':\njava.lang.IllegalArgumentException: Unknown package: {a[-2]}\n"
+            if a[-1] not in p.get("requested", ()):
+                return 255, f"Exception occurred while executing 'grant':\njava.lang.SecurityException: Package {a[-2]} has not requested permission {a[-1]}\n"
+            if a[-1].endswith(("INTERNET", "INJECT_EVENTS")):
+                return 255, f"Exception occurred while executing 'grant':\njava.lang.SecurityException: Permission {a[-1]} requested by {a[-2]} is not a changeable permission type\n"
+            granted = p.setdefault("granted", set())
+            granted.add(a[-1]) if a[1] == "grant" else granted.discard(a[-1])
+            return 0, ""
+        if a[:3] == ["dumpsys", "activity", "services"]:
+            on = self.secure.get("enabled_accessibility_services", "").split(":")
+            package = a[3].split("/")[0]
+            full = [s if "/." not in s else s.replace("/.", f"/{s.split('/')[0]}.") for s in on]
+            alive = a[3] in full and not self.packages[package].get("blocked")
+            return 0, f"  * ServiceRecord{{1a2b u0 {a[3]}}}\n    app=ProcessRecord{{9f 1234:{package}/u0a1}}\n" if alive else "  (nothing)\n"
+        if a[:2] == ["dumpsys", "accessibility"]:
+            crashed = [f"{{{n}/{p['a11y']}}}" for n, p in self.packages.items() if p.get("blocked") == "crash"]
+            return 0, "User state[\n     Bound services:{}\n     Crashed services:{" + ", ".join(crashed) + "}\n]\n"
+        if a[0] == "dpm":
+            return 0, "no owners\n"
+        if a[0] == "monkey":
+            return 0, "Events injected: 1\n"
+        if a[:2] == ["dumpsys", "package"]:
+            p = self.packages.get(a[2])
+            if not p:
+                return 0, f"Unable to find package: {a[2]}\n"
+            asked = "".join(f"      {x}\n" for x in sorted(p.get("requested", ())))
+            given = "".join(f"      {x}: granted={'true' if x in p.get('granted', ()) else 'false'}\n" for x in sorted(p.get("requested", ())))
+            return 0, f"Packages:\n  Package [{a[2]}] (1a2b3c):\n    versionName=1.0\n" + (f"    requested permissions:\n{asked}    install permissions:\n{given}" if asked else "")
+        if a[0] == "appops" or a[:2] == ["cmd", "appops"]:
+            a = a[a.index("appops") + 1:]
+            a = [x for x in a if x != "--uid"]
+            if a[0] == "set":
+                self.ops[(a[1], a[2])] = a[3]
+                return 0, ""
+            return 0, "".join(f"{op}: {mode}\n" for (n, op), mode in self.ops.items() if n == a[1]) or "No operations.\n"
+        if a[:3] == ["dumpsys", "deviceidle", "whitelist"]:
+            if len(a) > 3:
+                (self.whitelist.add if a[3][0] == "+" else self.whitelist.discard)(a[3][1:])
+                return 0, ("Added: " if a[3][0] == "+" else "Removed: ") + a[3][1:] + "\n"
+            return 0, "".join(f"user,{n},10123\n" for n in self.whitelist)
+        if a[:2] == ["cmd", "notification"]:
+            if a[2] == "allow_listener":
+                self.listeners.add(a[3])
+                self.secure["enabled_notification_listeners"] = ":".join(self.listeners)
+            return 0, ""
+        if a[:3] == ["cmd", "media_session", "volume"]:
+            stream = int(a[a.index("--stream") + 1])
+            if "--set" in a:
+                self.volumes[stream][0] = int(a[a.index("--set") + 1])
+                return 0, ""
+            level, top = self.volumes[stream]
+            return 0, f"[V] will control stream={stream}\n[V] will get volume\n[V] volume is {level} in range [0..{top}]\n"
+        if a[:2] == ["am", "force-stop"]:
+            return 0, ""
+        if a[0] == "cmd" and a[1] == "-l":
+            return 0, "Currently running services:\n  activity\n  package\n  wifi\n"
+        if a[0] == "echo":
+            return 0, text[5:] + "\n"
+        if a[0] == "many":
+            return 0, "".join(f"line {i}\n" for i in range(50))
+        if a[0] == "fail":
+            return 1, "/system/bin/sh: fail: inaccessible or not found\n"
+        return 0, ""
+
+
+class FakeAdb(Adb):
+    """Adb without any real program: everything goes to the simulated phones."""
+
+    def __init__(self, *phones, installed=True):
+        super().__init__("C:\\fake")
+        self.phones, self.calls, self.installed, self.server_stopped = list(phones), [], installed, False
+
+    @property
+    def available(self):
+        return self.installed
+
+    def exe(self, tool="adb"):
+        return tool if self.installed else ""
+
+    def ensure_server(self):
+        pass
+
+    def stop_server(self):
+        self.server_stopped = True
+
+    def devices(self):
+        return [Device(p.serial, p.state, p.props["ro.product.model"].replace(" ", "_")) for p in self.phones if p.state != "bootloader"]
+
+    def fastboot_devices(self):
+        return [Device(p.serial, "bootloader") for p in self.phones if p.state == "bootloader"]
+
+    def stream(self, argv, on_text, stop=None, timeout=None):
+        self.calls.append(argv)
+        args, phone = list(argv[1:]), self.phones[0] if self.phones else None
+        if args[:1] == ["-s"]:
+            phone = next(p for p in self.phones if p.serial == args[1])
+            args = args[2:]
+        if args[0] == "shell":
+            if args[1] == "forever":
+                while not (stop and stop.wait(0.05)):
+                    pass
+                code, out = 1, ""
+            else:
+                code, out = phone.shell(args[1])
+        elif args[0].startswith("install"):
+            files = [a for a in args if a.lower().endswith(".apk")]
+            phone.installed_files.append((args[0], files))
+            bad = any("bad" in f for f in files)
+            code, out = (1, "Performing Streamed Install\nadb.exe: failed to install bad.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n") if bad else (0, "Performing Streamed Install\nSuccess\n")
+        elif args[0] == "connect":
+            code, out = 0, f"connected to {args[1]}\n"
+        elif args[0] == "pair":
+            code, out = (0, f"Successfully paired to {args[1]} [guid=adb-1]\n") if args[2] == "123456" else (1, "error: protocol fault (couldn't read status message): No error\n")
+        else:
+            code, out = 0, f"{' '.join(args)}\n"
+        if on_text and out:
+            on_text(out)
+        return Result(code, out, argv)
+
+
+# ----- small app files ---------------------------------------------------------------------------------------------
+
+def manifest(package, version=1, name="1.0", split="", permissions=()):
+    """A binary AndroidManifest.xml like the ones in real app files."""
+    strings, resources = ["versionCode", "versionName", "name"], [0x0101021B, 0x0101021C, 0x01010003]
+
+    def s(text):
+        if text not in strings:
+            strings.append(text)
+        return strings.index(text)
+
+    ns = s("http://schemas.android.com/apk/res/android")
+    body = b""
+
+    def tag(kind, element, attributes=()):
+        head = struct.pack("<II", 1, 0xFFFFFFFF)
+        if kind == 0x0102:
+            data = struct.pack("<iIHHHHHH", -1, s(element), 20, 20, len(attributes), 0, 0, 0)
+            for space, key, value in attributes:
+                if isinstance(value, int):
+                    data += struct.pack("<iIiHBBI", space, s(key), -1, 8, 0, 0x10, value)
+                else:
+                    data += struct.pack("<iIiHBBI", space, s(key), s(value), 8, 0, 3, s(value))
+        else:
+            data = struct.pack("<iI", -1, s(element))
+        return struct.pack("<HHI", kind, 16, 8 + len(head) + len(data)) + head + data
+
+    top = [(ns, "versionCode", version), (ns, "versionName", name), (-1, "package", package)]
+    if split:
+        top.append((-1, "split", split))
+    body += tag(0x0102, "manifest", top)
+    for p in permissions:
+        body += tag(0x0102, "uses-permission", [(ns, "name", p)]) + tag(0x0103, "uses-permission")
+    body += tag(0x0103, "manifest")
+    data, offsets = b"", []
+    for text in strings:
+        offsets.append(len(data))
+        data += struct.pack("<H", len(text)) + text.encode("utf-16-le") + b"\0\0"
+    data += b"\0" * (-len(data) % 4)
+    start = 28 + 4 * len(strings)
+    pool = struct.pack("<HHIIIIII", 1, 28, start + len(data), len(strings), 0, 0, start, 0) + b"".join(struct.pack("<I", o) for o in offsets) + data
+    ids = struct.pack("<HHI", 0x0180, 8, 8 + 4 * len(resources)) + b"".join(struct.pack("<I", r) for r in resources)
+    whole = pool + ids + body
+    return struct.pack("<HHI", 3, 8, 8 + len(whole)) + whole
+
+
+def make_apk(path, package, **more):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("AndroidManifest.xml", manifest(package, **more))
+        z.writestr("classes.dex", b"dex")
+    return str(path)

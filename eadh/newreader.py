@@ -1,0 +1,132 @@
+"""Set up a newly installed screen reader or speech engine in one go, over USB or Wi-Fi.
+
+By hand this means: allow restricted settings, find the app under Accessibility, turn it on, confirm the warning, answer
+each permission question, and choose the engine in the speech settings. adb can do all of it. The new screen reader must
+really run at the end: Android can accept the setting and still refuse to start the service. In that case the screen
+reader from before is turned on again, so that the device is never left silent.
+"""
+import re
+import time
+from dataclasses import dataclass, field
+
+from . import rescue, screenreader
+from .adb import explain, looks_failed, sh_quote
+from .screenreader import POWERS, Reader, reader_name
+
+STAY_AWAKE = ("battery", "background", "exempt", "keep")
+WAIT = 1.0                      # seconds between two looks; the tests make it shorter
+
+
+@dataclass
+class Outcome:
+    ok: bool = False
+    summary: str = ""
+    undo: dict = field(default_factory=dict)
+    changed_speech: bool = False         # something changed that a person must listen to
+
+
+def engine_name(package: str) -> str:
+    return rescue.ENGINE_NAMES.get(package, package)
+
+
+def look(sh) -> dict:
+    """What the device has: {'readers': accessibility packages, 'engines': speech engines, 'on': running ones, 'engine': default}"""
+    services = screenreader.accessibility_services(sh)
+    packages = sorted({s.split("/")[0] for s in services},
+                      key=lambda p: (not any(screenreader.is_reader(s) for s in services if s.startswith(p + "/")), reader_name(p).lower()))
+    return {"readers": packages, "engines": [e.package for e in rescue.engines(sh) if e.state == "ready"],
+            "on": [s.split("/")[0] for s in screenreader.enabled_services(sh)], "engine": rescue.current_engine(sh)}
+
+
+def is_running(sh, component: str) -> bool:
+    """True when the service has a living process, not only an entry in the settings."""
+    return bool(re.search(r"\bapp=ProcessRecord", sh(f"dumpsys activity services {sh_quote(component)}").out))
+
+
+def why_not(sh, component: str) -> str:
+    """The reason why an accessibility service that was turned on does not run."""
+    text = sh("dumpsys accessibility").out
+    package, name = component.split("/")
+    short = component if not name.startswith(package) else f"{package}/{name[len(package):]}"
+    crashed = re.search(r"Crashed services:\{(.*?)\}\s*$", text, re.M | re.S)
+    if crashed and (short in crashed.group(1) or component in crashed.group(1)):
+        return "It crashed while starting. Look for a newer version of the app, or one for your Android version."
+    if sh("settings get secure advanced_protection_mode").out.strip() == "1":
+        return ("Advanced Protection is on. Since Android 17 it blocks accessibility apps that their maker did not mark as an accessibility tool, and a PC cannot change that. "
+                "Turn Advanced Protection off in the device's security settings, or ask the maker of the app to mark it.")
+    if sh("dpm list-owners").out.strip() not in ("", "no owners") and "admin" in sh("dpm list-owners").out.lower():
+        return "This device is managed by an organization, which may allow only certain accessibility apps."
+    return "Android accepted the setting but did not start it."
+
+
+def open_app(sh, package: str) -> bool:
+    for kind in ("LAUNCHER", "LEANBACK_LAUNCHER"):
+        r = sh(f"monkey -p {sh_quote(package)} -c android.intent.category.{kind} 1")
+        if "Events injected: 1" in r.out:
+            return True
+    return False
+
+
+def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None) -> Outcome:
+    """reader and engine are package names; an empty name leaves that part as it is."""
+    result = Outcome()
+    tell = report or (lambda text: None)
+    result.undo = rescue.read_settings(sh)
+    result.undo["volumes"] = {}
+    before = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
+    words = []
+
+    if engine:
+        name = engine_name(engine)
+        app = Reader(sh, engine)
+        if not app.refresh():
+            result.summary = f"{name} is not installed on the device."
+            return result
+        for power in POWERS:                    # a speech engine gets what it asks for and may not be put to sleep, nothing more
+            if power.key in STAY_AWAKE or (power.perms and not app.possible(power)):
+                app.change(power, True)
+        r = rescue.put_setting(sh, "tts_default_synth", engine)
+        if looks_failed(r.code, r.out) or rescue.current_engine(sh) != engine:
+            result.summary = f"Android refused to make {name} the speech engine. {explain(r.out)}"
+            return result
+        rescue.put_setting(sh, "tts_default_locale", None)
+        result.changed_speech = True
+        words.append(f"{name} is the speech engine.")
+        tell(words[-1])
+
+    if stop and stop.is_set():
+        return result
+
+    if reader:
+        app = Reader(sh, reader)
+        if not app.refresh() or not app.services:
+            result.summary = " ".join(words + [f"{reader_name(reader)} is not on the device, or it has no accessibility service."])
+            return result
+        result.changed_speech = True
+        results = app.turn_on_everything(tell, stop, True)
+        component = app.services[0]
+        for attempt in range(6):
+            if is_running(sh, component):
+                break
+            if attempt == 2:                    # some devices need a second push after a fresh installation
+                rescue.restart_services(sh, screenreader.enabled_services(sh), before)
+            time.sleep(WAIT)
+        else:
+            reason = why_not(sh, component)
+            for command in screenreader.service_commands(before):
+                sh(command)
+            back = " and ".join(reader_name(s) for s in before if screenreader.is_reader(s))
+            result.summary = " ".join([f"{reader_name(reader)} did not start. {reason}", f"{back} is on again." if back else "", *words]).replace("  ", " ").strip()
+            return result
+        refused = sum(not ok for ok, _t in results)
+        words.append(f"{reader_name(reader)} is running and has {len(results) - refused} kinds of access." + (f" {refused} were refused; the command output has the reasons." if refused else ""))
+        tell(words[-1])
+        if start_app and open_app(sh, reader):
+            words.append("Its app is open on the device, for its own first questions.")
+    elif engine and before:
+        rescue.restart_services(sh, before)     # the running screen reader takes the new voice
+        words.append("The screen reader was restarted, so that it uses the new voice.")
+    sh("input keyevent KEYCODE_WAKEUP")
+    sh("cmd notification post -t 'Speech test' eadh_speech 'If you can hear this, your new speech is working.'")
+    result.ok, result.summary = True, " ".join(words)
+    return result

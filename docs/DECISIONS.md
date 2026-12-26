@@ -1,0 +1,18 @@
+# Decisions and their reasons
+
+1. **adb is started as a program, not reimplemented.** Google's own adb is the reference, and its updates bring new features. The device list comes from the adb server directly, because that needs no new process every few seconds.
+2. **Platform tools are downloaded, not included.** Google's terms do not allow passing them on. The download is compared with Google's checksum.
+3. **One page for each subject, all in one notebook control.** Ctrl+Tab is the key the owner asked for. Find and Go to page make 30 pages quick.
+4. **Standard Windows controls only.** Screen readers know them. Check list boxes are left out, because their state is not always reported.
+5. **The program speaks through the screen reader that is running.** NVDA by its controller client, JAWS by its own interface, Narrator by a Windows notification. A second voice would talk over the first.
+6. **Universal by asking the device.** The program finds screen readers by their accessibility service and speech engines by their speech service. A list of names is only used to show a nicer name. New screen readers work without an update.
+7. **A screen reader gets only what its manifest asks for.** Android refuses other permissions, and asking for them would only make error messages.
+8. **A speech engine gets less than a screen reader.** It gets its own permissions and is kept from sleeping, but it is not allowed to capture the screen or see calls.
+9. **One screen reader at a time.** Turning one on turns the other off. Two at once speak over each other and fight over gestures.
+10. **Setting up a new screen reader ends with a check that it runs.** Android can accept the setting and refuse the service. Then the old one comes back, because a silent phone is the worst result.
+11. **Only the person can say whether a phone speaks.** The program asks, and No puts everything back.
+12. **Speech rescue has its own key and its own Start menu entry.** Somebody whose phone is silent should not have to look for anything.
+13. **Three builds in one installer: x64, x86 and ARM64.** wxPython 4.3.2 is the last version with files for 32-bit Windows, so it is the pinned version for all three.
+14. **The installer needs no administrator rights** and removes the whole program folder and the downloaded Android tools when it is uninstalled. Settings stay unless you choose to delete them.
+15. **Risky commands ask first, with No as the default.** This is also true for commands typed on the Any command page.
+16. **Instructions follow the chosen screen reader.** Gestures come from the maker's own guide. Where that was not possible, the steps use what all of them share, and say so.

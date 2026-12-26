@@ -1,0 +1,120 @@
+"""Install Google's Android platform tools (adb, fastboot and friends) for the current user.
+
+The package list comes from Google's own feed, only the stable channel is used, and the file's checksum and size
+must match the feed. Nothing is changed when anything fails: the new folder replaces the old one at the very end.
+"""
+import hashlib
+import os
+import re
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from . import APP_ID, VERSION, log, paths
+
+BASE = "https://dl.google.com/android/repository/"
+FEED = BASE + "repository2-3.xml"
+LICENSE_URL = "https://developer.android.com/studio/terms"
+NEEDED = ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "fastboot.exe")
+
+
+class InstallError(Exception):
+    pass
+
+
+def _open(url: str):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": f"{APP_ID}/{VERSION}"}), timeout=30)
+
+
+def pick_package(xml: str) -> dict:
+    """The newest stable platform tools for Windows: version, url, size and checksum."""
+    best = None
+    for m in re.finditer(r'<remotePackage path="platform-tools">.*?</remotePackage>', xml, re.S):
+        block = m.group(0)
+        if 'ref="channel-0"' not in block:
+            continue
+        version = tuple(int(n) for n in re.findall(r"<(?:major|minor|micro)>(\d+)<", block))
+        for archive in re.findall(r"<archive>.*?</archive>", block, re.S):
+            if "<host-os>windows</host-os>" not in archive:
+                continue
+            url = re.search(r"<url>([\w.-]+\.zip)</url>", archive)
+            size = re.search(r"<size>(\d+)</size>", archive)
+            sha = re.search(r'<checksum(?: type="(\w+)")?>([0-9a-fA-F]+)</checksum>', archive)
+            if url and size and sha and (best is None or version > best["version"]):
+                best = {"version": version, "url": BASE + url.group(1), "size": int(size.group(1)),
+                        "algorithm": (sha.group(1) or "sha1").replace("-", ""), "checksum": sha.group(2).lower()}
+    if not best:
+        raise InstallError("Google's list has no stable Windows package.")
+    return best
+
+
+def latest() -> dict:
+    with _open(FEED) as r:
+        return pick_package(r.read().decode("utf-8", "replace"))
+
+
+def install(progress=None, stop=None) -> str:
+    """Download, check and unpack. Returns the folder with adb.exe. progress(percent, words) is optional."""
+    say = progress or (lambda percent, words: None)
+    try:
+        say(0, "Asking Google for the newest version")
+        package = latest()
+        name = ".".join(map(str, package["version"]))
+        target = paths.data_dir() / "platform-tools"
+        with tempfile.TemporaryDirectory(prefix="eadh-") as temp:
+            archive = Path(temp) / "platform-tools.zip"
+            digest, got = hashlib.new(package["algorithm"]), 0
+            with _open(package["url"]) as r, open(archive, "wb") as f:
+                while True:
+                    block = r.read(131072)
+                    if not block:
+                        break
+                    if stop and stop.is_set():
+                        raise InstallError("Stopped. Nothing was changed.")
+                    f.write(block)
+                    digest.update(block)
+                    got += len(block)
+                    say(min(90, got * 90 // package["size"]), f"Downloading platform tools {name}")
+            if got != package["size"] or digest.hexdigest() != package["checksum"]:
+                raise InstallError("The download is damaged: it does not match Google's checksum. Nothing was changed.")
+            say(92, "Unpacking")
+            unpack(archive, Path(temp) / "new")
+            new = Path(temp) / "new" / "platform-tools"
+            replace_folder(new, target)
+        say(100, f"Platform tools {name} are installed")
+        log.info(f"platform tools {name} installed in {target}")
+        return str(target)
+    except InstallError:
+        raise
+    except (OSError, zipfile.BadZipFile, ValueError) as e:
+        log.error("platform tools were not installed")
+        raise InstallError(f"The installation failed: {e}. Check the internet connection and try again.") from e
+
+
+def unpack(archive: Path, folder: Path) -> None:
+    root = folder.resolve()
+    with zipfile.ZipFile(archive) as z:
+        for item in z.namelist():
+            if not (root / item).resolve().is_relative_to(root):
+                raise InstallError("The archive holds an unsafe path. Nothing was changed.")
+        z.extractall(root)
+    missing = [n for n in NEEDED if not (root / "platform-tools" / n).is_file()]
+    if missing:
+        raise InstallError("The archive is not complete. Nothing was changed.")
+
+
+def replace_folder(new: Path, target: Path) -> None:
+    old = target.with_name(target.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if target.exists():
+        os.replace(target, old)
+    try:
+        shutil.copytree(new, target)
+    except OSError:
+        shutil.rmtree(target, ignore_errors=True)
+        if old.exists():
+            os.replace(old, target)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
