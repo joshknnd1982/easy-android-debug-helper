@@ -681,7 +681,7 @@ class MainWindow(wx.Dialog):
         """keys_: only these changes; None means all of them."""
         def work(job):
             items = self.book_of_changes.items(*changes.identify(job.raw, serial))
-            job.result = changes.take_back(job.raw, self.book_of_changes, items, keys_, keep_speech, remove_apps, job.report, job.stop)
+            job.result = changes.take_back(job.raw, self.book_of_changes, items, keys_, keep_speech, remove_apps, job.report, job.stop, ":" in serial or "_adb" in serial)
             return job.result.ok, job.result.summary
 
         def done(ok):

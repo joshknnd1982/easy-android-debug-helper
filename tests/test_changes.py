@@ -186,7 +186,7 @@ def test_keep_what_speaks_now(bench):
     assert r.ok and r.speaks and "SandFly is on" in r.summary, r.summary
     assert not phone.packages[SANDFLY]["granted"] and not phone.whitelist and phone.secure["tts_default_synth"] == ESPEAK
     assert "sandfly" in phone.secure["enabled_accessibility_services"]
-    assert phone.ops[(SANDFLY, "ACCESS_RESTRICTED_SETTINGS")] == "allow" and "so that the device keeps speaking" in r.summary      # without it Android may turn the reader off
+    assert phone.ops[(SANDFLY, "ACCESS_RESTRICTED_SETTINGS")] == "allow" and "stay, because speech or the connection needs them" in r.summary      # without it Android may turn the reader off
     last = max(i for i, c in enumerate(phone.log) if c.startswith("pm revoke"))
     assert any(c.startswith("trap") for c in phone.log[last:])              # it was ended by Android, so it is started again
     r = bench.back()                                                        # the rest can still be taken back later
@@ -238,6 +238,22 @@ def test_a_pulled_cable_forgets_nothing(bench):
     assert not r.ok and "Nothing is forgotten" in r.summary and bench.path.read_text() == saved
     bench.phone.state = "device"
     assert bench.back().ok and not bench.phone.packages[SANDFLY]["granted"]
+
+
+def test_the_wifi_connection_is_not_cut(bench):
+    """Without it nobody could ask whether the device still speaks, or start the rescue."""
+    sh = bench.job()
+    sh("settings put global adb_wifi_enabled 1")
+    sh("settings put system font_scale 1.3")
+    told = []
+    r = bench.back(report=told.append, wireless=True)
+    assert r.ok and "1 change taken back. 1 stays, because" in r.summary and any("Wireless debugging: stays" in t for t in told)
+    assert bench.phone.globals["adb_wifi_enabled"] == "1" and "font_scale" not in bench.phone.system
+    sh("settings put system font_scale 1.3")
+    bench.phone.log.clear()
+    assert bench.back().ok and "adb_wifi_enabled" not in bench.phone.globals and not bench.items
+    last = [c for c in bench.phone.log if c.startswith("settings delete")][-1]
+    assert "adb_wifi_enabled" in last                                       # with a cable it goes back too, as the last one
 
 
 def test_a_refusal_is_told_and_remembered(bench):

@@ -119,6 +119,8 @@ Before the program changes something on your device, it writes down on your PC h
 
 The **Take back changes** page shows the list at any time, also over Wi-Fi, and can take back a single change.
 
+While the device is connected over Wi-Fi, wireless debugging stays on, because the connection would end. Connect it with a cable and press Ctrl+Shift+Z again to take that back too.
+
 What cannot be taken back: files and app data that were changed or deleted, restarts, updates of apps that were already there, switches such as Wi-Fi on or off, and what you or an app changed on the device itself.
 
 **Changes made with version 1.0.1 or older were not written down.** For those, use **Reset one app** on the same page. It takes away every right that a PC can take away from that app. The app stays installed, keeps its data, and asks again for what it needs.
