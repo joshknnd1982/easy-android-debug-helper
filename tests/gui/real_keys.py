@@ -38,8 +38,18 @@ def key(code, ctrl=False, shift=False):
 
 def typist(window):
     time.sleep(1.5)
-    if win32gui.GetForegroundWindow() != window.GetHandle():
-        problems.append("the window is not in front")
+    for _ in range(20):
+        front = win32gui.GetForegroundWindow()
+        if front == window.GetHandle():
+            break
+        key(wx.WXK_ESCAPE)                                  # closes a menu or welcome window of the machine, and lets this program come to the front
+        wx.CallAfter(window.Raise)
+        try:
+            win32gui.SetForegroundWindow(window.GetHandle())
+        except win32gui.error:
+            pass
+    else:
+        problems.append(f"the window is not in front, but {win32gui.GetWindowText(front)!r}")
     for name, ways in PRESS.items():
         for code, ctrl, shift in ways:
             hits.clear()
@@ -69,5 +79,5 @@ if __name__ == "__main__":
     window.Raise()
     threading.Thread(target=typist, args=(window,), daemon=True).start()
     app.MainLoop()
-    print("\n".join(problems) or f"All {sum(len(w) for w in PRESS.values())} key presses worked, and Tab reached {len({id(f) for f in focus if f})} controls.")
+    print("\n".join(problems) or f"All {sum(len(w) for w in PRESS.values())} key presses worked, and Tab reached {len({id(f) for f in focus if f})} controls.", flush=True)
     os._exit(1 if problems else 0)

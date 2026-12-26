@@ -14,6 +14,8 @@ PARTS = {
 }
 
 if __name__ == "__main__":
+    # comtypes writes a helper file at its first use. Made here once, so that the parts do not all write it at the same time.
+    subprocess.run([sys.executable, "-c", "from comtypes.client import GetModule; GetModule('oleacc.dll')"], check=True)
     running = []
     for name, line in PARTS.items():
         out = tempfile.TemporaryFile()
