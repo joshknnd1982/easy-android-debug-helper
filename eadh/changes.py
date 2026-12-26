@@ -26,11 +26,12 @@ SPEECH = ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_def
 ACCESS = ("permission", "op", "battery", "data", "listener", "dnd")            # what one app may do
 KEEP_OPS = ("ACCESS_RESTRICTED_SETTINGS", "BIND_ACCESSIBILITY_SERVICE", "ACCESS_ACCESSIBILITY")     # a screen reader that stays on needs these
 UID_OPS = ("MANAGE_EXTERNAL_STORAGE",)
+CONNECTION = ("adb_wifi_enabled", "adb_enabled", "development_settings_enabled")      # without them the PC may lose the device
 SETTING_NAMES = {
     "tts_default_synth": "Speech engine", "tts_default_rate": "Speech rate", "tts_default_pitch": "Speech pitch", "tts_default_locale": "Speech language",
     SERVICES: "Screen reader and other accessibility services", "accessibility_enabled": "Screen reader and other accessibility services",
     "accessibility_shortcut_target_service": "Volume key shortcut", "accessibility_shortcut_on_lock_screen": "Volume key shortcut on the lock screen",
-    "hidden_api_policy": "Android's hidden functions for all apps", "adb_allowed_connection_time": "How long the device trusts this PC",
+    "hidden_api_policy": "Android's hidden functions for all apps", "adb_allowed_connection_time": "How long the device trusts this PC", "adb_wifi_enabled": "Wireless debugging",
 }
 STREAM_NAMES = {"0": "phone call", "1": "system sound", "2": "ringtone", "3": "media", "4": "alarm", "5": "notification", "8": "dial tone", "10": "accessibility", "11": "assistant"}
 
@@ -132,7 +133,7 @@ class State:
     """The device as it is now. Every question is asked once."""
 
     def __init__(self, sh):
-        self.sh, self.answers, self.ops = sh, {}, {}
+        self.sh, self.answers, self.ops, self.notifications = sh, {}, {}, None
 
     def ask(self, command: str) -> str:
         if command not in self.answers:
@@ -185,11 +186,13 @@ class State:
                 if key[1] in re.findall(r"\b\d+\b", self.ask(f"cmd netpolicy list restrict-background-{color}list")):
                     return color
             return "none"
-        if kind == "listener":
-            allowed = self.ask("settings get secure enabled_notification_listeners")
-            return key[1] in [full_component(c) for c in split_services(allowed)]
-        if kind == "dnd":
-            return key[1] in self.ask("settings get secure enabled_notification_policy_access_packages").strip().split(":")
+        if kind in ("listener", "dnd"):
+            if self.notifications is None:
+                self.notifications = screenreader.notification_access(self.sh)
+            allowed = self.notifications[kind]
+            if allowed is None:
+                raise Unknown("the device did not say who may do this")
+            return key[1] in allowed
         if kind == "volume":
             found = rescue._volume(self.sh, int(key[1]))
             if not found:
@@ -507,15 +510,16 @@ def _runs(sh, speech: Speech) -> bool:
     return False
 
 
-def take_back(sh, book: Book, items: dict, keys=None, keep_speech: bool = False, remove_apps: bool = False, report=None, stop=None) -> Outcome:
-    """Put things back as they were. sh must not record. keys: only these things; otherwise all of them."""
+def take_back(sh, book: Book, items: dict, keys=None, keep_speech: bool = False, remove_apps: bool = False, report=None, stop=None, wireless: bool = False) -> Outcome:
+    """Put things back as they were. sh must not record. keys: only these things; otherwise all of them.
+    wireless: the device is connected over Wi-Fi, so that connection has to stay."""
     try:
-        return _take_back(sh, book, items, keys, keep_speech, remove_apps, report or (lambda text: None), stop)
+        return _take_back(sh, book, items, keys, keep_speech, remove_apps, report or (lambda text: None), stop, wireless)
     except Silent:
         return Outcome(False, "The device does not answer. Nothing is forgotten: connect it again and repeat this. If it is silent, press F9 then.")
 
 
-def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop) -> Outcome:
+def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop, wireless) -> Outcome:
     found = pending(sh, items)
     todo = [k for k in found if (keys is None or k in keys) and (remove_apps or k[0] != "installed") and not (keep_speech and is_speech(k))]
     if not todo:
@@ -559,7 +563,7 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop) -> O
     needy = {s.split("/")[0] for s in speech.services} - ran_without
     restart = False
     order = {"permission": 1, "op": 1, "battery": 1, "data": 1, "listener": 1, "dnd": 1, "setting": 2, "removed": 3, "state": 4, "volume": 5, "installed": 6}
-    for key in sorted((k for k in todo if not is_speech(k)), key=lambda k: order.get(k[0], 5)):       # 2. all the rest
+    for key in sorted((k for k in todo if not is_speech(k)), key=lambda k: 9 if k[-1] in CONNECTION else order.get(k[0], 5)):       # 2. all the rest
         if stop and stop.is_set():
             break
         (was, now), row = found[key], rows({key: found[key]}, items)[0]
@@ -567,6 +571,10 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop) -> O
         if key[0] == "op" and key[3] in KEEP_OPS and key[2] in needy:
             stay.add(key)
             tell(f"{name}: stays, because the screen reader that is on needs it.")
+            continue
+        if key[-1] in CONNECTION and wireless:
+            stay.add(key)
+            tell(f"{name}: stays, because the device is connected over Wi-Fi. Connect it with a cable and repeat this, or turn it off on the device.")
             continue
         if (key[0] == "state" and was == "off" or key[0] == "installed") and row.app in speech.packages:
             stay.add(key)
@@ -602,7 +610,7 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop) -> O
     elif failed:
         words.append(f"{len(failed)} could not be taken back. The command output has the reasons.")
     if kept:
-        words.append(f"{len(kept)} stay{'s' if len(kept) == 1 else ''}, so that the device keeps speaking.")
+        words.append(f"{len(kept)} stay{'s' if len(kept) == 1 else ''}, because speech or the connection needs {'it' if len(kept) == 1 else 'them'}.")
     if speech.readers:
         words.append(f"{' and '.join(reader_name(s) for s in speech.readers)} is on." if speaks else f"{reader_name(speech.readers[0])} did not start again. Press F9 to bring speech back.")
         rescue.make_it_speak(sh)

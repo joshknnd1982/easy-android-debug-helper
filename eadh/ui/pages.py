@@ -875,6 +875,7 @@ class ChangesPage(BasePage):
              "apps that were turned off, the speech engine and the screen reader. If you want, it also removes the apps that this program installed.\n"
              "Speech comes first: the screen reader that shall speak afterwards is started and checked before anything else is taken away. If it does not start, the present one stays on. "
              "At the end the program asks whether the device speaks. If not, speech rescue starts.\n"
+             "While the device is connected over Wi-Fi, wireless debugging stays on. With a cable it is taken back too.\n"
              "What cannot be taken back: files and app data that were changed or deleted, restarts, updates of apps that were already there, switches such as Wi-Fi on or off, and what you or an app changed on the device itself.\n"
              "Changes made with version 1.0.1 or older, with another PC or with another program are not in the list. For those use Reset one app: it takes away every right that a PC can take away from that app. "
              "The app then asks for what it needs, as if it were new. Its data stays.\n"

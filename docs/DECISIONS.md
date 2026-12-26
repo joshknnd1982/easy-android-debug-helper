@@ -23,4 +23,5 @@
 21. **The record of changes lies on the PC, by the device's serial number.** So it is the same over USB and Wi-Fi. A short mark made from Android's own number tells when a phone was erased. That number itself is not stored.
 22. **Taking back puts speech first.** Android ends an app that loses a permission. So the screen reader that shall speak is on and checked before anything is taken away, and it is started again at the end. If it does not start, nothing else is touched.
 23. **Some things stay when they carry the speech.** The switches that let a sideloaded screen reader be on, and a speech volume that was 0 before. The program says which ones.
-24. **Installed apps are only removed when the person checks the box.** Removing an app deletes its data.
+24. **Taking back never cuts the connection.** Over Wi-Fi, wireless debugging stays on, because otherwise nobody could ask whether the device still speaks, or start the rescue. With a cable it goes back as the last thing.
+25. **Installed apps are only removed when the person checks the box.** Removing an app deletes its data.

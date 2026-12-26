@@ -44,7 +44,7 @@ class Bench:
         """Everything on the phone that counts. A switch that is default is the same as one that was never set."""
         p = self.phone
         same = lambda k, v: ":".join(screenreader.full_component(s) for s in v.split(":")) if k == changes.SERVICES else v      # noqa: E731
-        return copy.deepcopy({"secure": {k: same(k, v) for k, v in p.secure.items() if v}, "global": p.globals, "system": p.system, "battery": p.whitelist, "data": p.data, "screen": p.screen,
+        return copy.deepcopy({"secure": {k: same(k, v) for k, v in p.secure.items() if v}, "global": p.globals, "system": p.system, "battery": p.whitelist, "listeners": p.listeners, "quiet": p.quiet, "data": p.data, "screen": p.screen,
                               "ops": {k: v for t in (p.ops, p.uid_ops) for k, v in t.items() if v != "default"}, "volumes": p.volumes,
                               "granted": {n: x.get("granted") or set() for n, x in p.packages.items()}, "state": {n: x.get("state", "ready") for n, x in p.packages.items()}})
 
@@ -137,6 +137,28 @@ def test_everything_comes_back_exactly(bench):
     assert bench.back().summary == "Nothing had to be put back."
 
 
+@pytest.mark.parametrize("old", [False, True])
+def test_notification_and_do_not_disturb_access(bench, old):
+    """Newer Android versions do not write these into the settings any more, so the notification service is asked."""
+    phone = bench.phone
+    phone.old = old
+    phone.packages[SANDFLY]["requested"].add(PERM + "ACCESS_NOTIFICATION_POLICY")
+    bench.raw("cmd notification allow_dnd com.example.game")                # not ours: it stays
+    before = bench.picture()
+    newreader.set_up(bench.job(), SANDFLY, full=True)
+    reader = screenreader.Reader(bench.raw, SANDFLY)
+    reader.refresh()
+    state = {p.key: reader.state(p) for p in screenreader.POWERS if p.key in ("dnd", "listener")}
+    assert state == {"dnd": True, "listener": True} and SANDFLY in phone.quiet
+    lines = [g.text for g in changes.rows(changes.pending(bench.raw, bench.items), bench.items)]
+    assert "SandFly: Control Do Not Disturb, was off, is on" in lines and "SandFly: Read notifications, was off, is on" in lines
+    assert bench.back().ok and not phone.listeners and phone.quiet == {"com.example.game"}
+    after = bench.picture()
+    for p in (before, after):                                               # an empty list is the same as none
+        p["secure"].pop("enabled_notification_listeners", None)
+    assert after == before
+
+
 def test_the_first_state_counts_and_not_the_one_in_between(bench):
     before = bench.picture()
     newreader.set_up(bench.job(), SANDFLY, ESPEAK, full=True)
@@ -164,7 +186,7 @@ def test_keep_what_speaks_now(bench):
     assert r.ok and r.speaks and "SandFly is on" in r.summary, r.summary
     assert not phone.packages[SANDFLY]["granted"] and not phone.whitelist and phone.secure["tts_default_synth"] == ESPEAK
     assert "sandfly" in phone.secure["enabled_accessibility_services"]
-    assert phone.ops[(SANDFLY, "ACCESS_RESTRICTED_SETTINGS")] == "allow" and "so that the device keeps speaking" in r.summary      # without it Android may turn the reader off
+    assert phone.ops[(SANDFLY, "ACCESS_RESTRICTED_SETTINGS")] == "allow" and "stay, because speech or the connection needs them" in r.summary      # without it Android may turn the reader off
     last = max(i for i, c in enumerate(phone.log) if c.startswith("pm revoke"))
     assert any(c.startswith("trap") for c in phone.log[last:])              # it was ended by Android, so it is started again
     r = bench.back()                                                        # the rest can still be taken back later
@@ -216,6 +238,22 @@ def test_a_pulled_cable_forgets_nothing(bench):
     assert not r.ok and "Nothing is forgotten" in r.summary and bench.path.read_text() == saved
     bench.phone.state = "device"
     assert bench.back().ok and not bench.phone.packages[SANDFLY]["granted"]
+
+
+def test_the_wifi_connection_is_not_cut(bench):
+    """Without it nobody could ask whether the device still speaks, or start the rescue."""
+    sh = bench.job()
+    sh("settings put global adb_wifi_enabled 1")
+    sh("settings put system font_scale 1.3")
+    told = []
+    r = bench.back(report=told.append, wireless=True)
+    assert r.ok and "1 change taken back. 1 stays, because" in r.summary and any("Wireless debugging: stays" in t for t in told)
+    assert bench.phone.globals["adb_wifi_enabled"] == "1" and "font_scale" not in bench.phone.system
+    sh("settings put system font_scale 1.3")
+    bench.phone.log.clear()
+    assert bench.back().ok and "adb_wifi_enabled" not in bench.phone.globals and not bench.items
+    last = [c for c in bench.phone.log if c.startswith("settings delete")][-1]
+    assert "adb_wifi_enabled" in last                                       # with a cable it goes back too, as the last one
 
 
 def test_a_refusal_is_told_and_remembered(bench):

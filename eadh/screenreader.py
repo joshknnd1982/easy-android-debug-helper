@@ -220,6 +220,28 @@ def parse_appops(text: str) -> dict:
     return {m.group(1): m.group(2) for m in re.finditer(r"(?:^|: )([A-Z][A-Z0-9_]+): (allow|ignore|deny|default|foreground)", text, re.M)}
 
 
+def notification_access(sh) -> dict:
+    """{"listener": components that may read notifications, "dnd": packages that may change Do Not Disturb}, asked from the
+    notification service itself. The settings with these names are written late, and since Android 12 the one for Do Not
+    Disturb is not written at all. They only help on devices that do not tell. None: the device did not answer."""
+    out, found, kind = sh('am get-current-user; dumpsys notification | grep -E "Allowed |isPrimary:"').out, {}, ""
+    user = (re.search(r"^(\d+)\s*$", out, re.M) or ["", "0"])[1]
+    for line in out.splitlines():
+        if line.strip().startswith("Allowed "):
+            kind = {"Allowed notification listeners:": "listener", "Allowed condition providers:": "dnd"}.get(line.strip(), "")
+            if kind:
+                found[kind] = set()
+            continue
+        m = re.match(r"\s*(\S*) \(user: (\d+) isPrimary: (true|false)", line)
+        if m and kind and m.group(2) == user and (m.group(3) == "true" or kind == "listener"):
+            found[kind] |= {full_component(c) if kind == "listener" else c for c in m.group(1).split(":") if c}
+    for kind, name in (("listener", "enabled_notification_listeners"), ("dnd", "enabled_notification_policy_access_packages")):
+        if kind not in found:
+            r = sh(f"settings get secure {name}")
+            found[kind] = None if r.code else {full_component(c) if kind == "listener" else c for c in r.out.strip().split(":") if c and c != "null"}
+    return found
+
+
 class Reader:
     """One app on the device and what it may do. sh(command) runs a device shell command and returns a Result."""
 
@@ -227,7 +249,7 @@ class Reader:
         self.sh, self.package = sh, package
         self.requested, self.granted, self.ops = set(), set(), {}
         self.services, self.listeners = [], []
-        self.enabled, self.allowed_listeners, self.battery, self.dnd, self.shortcut = [], "", False, False, ""
+        self.enabled, self.allowed_listeners, self.battery, self.dnd, self.shortcut = [], set(), False, False, ""
         self.uid, self.data = "", False
         self.found = False
 
@@ -242,9 +264,10 @@ class Reader:
         listeners = parse_components(sh("cmd package query-services --brief -a android.service.notification.NotificationListenerService").out)
         self.listeners = [full_component(c) for c in listeners if c.startswith(self.package + "/")]
         self.enabled = enabled_services(sh)
-        self.allowed_listeners = sh("settings get secure enabled_notification_listeners").out
+        allowed = notification_access(sh)
+        self.allowed_listeners = allowed["listener"] or set()
         self.battery = bool(re.search(rf"(?:^|,){re.escape(self.package)}(?:,|\s|$)", sh("dumpsys deviceidle whitelist").out, re.M))
-        self.dnd = self.package in sh("settings get secure enabled_notification_policy_access_packages").out
+        self.dnd = self.package in (allowed["dnd"] or ())
         self.shortcut = sh("settings get secure accessibility_shortcut_target_service").out.strip()
         number = re.search(r"^\s+(?:userId|appId|uid)=(\d+)", dump, re.M)
         self.uid = number.group(1) if number else ""
@@ -274,7 +297,7 @@ class Reader:
         if power.kind == "shortcut":
             return any(full_component(c) in self.services for c in split_services(self.shortcut))
         if power.kind == "listener":
-            return any(c in self.allowed_listeners or c.replace("/" + self.package, "/") in self.allowed_listeners for c in self.listeners)
+            return any(c in self.allowed_listeners for c in self.listeners)
         if power.kind == "battery":
             return self.battery
         if power.kind == "data":

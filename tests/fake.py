@@ -27,6 +27,7 @@ class FakePhone:
             "com.example.game": dict(system=False),
         }
         self.ops, self.uid_ops, self.volumes = {}, {}, {3: [9, 15], 10: [0, 15]}
+        self.quiet, self.old = set(), False      # who may change Do Not Disturb; an Android before 12
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
@@ -184,10 +185,20 @@ class FakePhone:
         if a[:2] == ["cmd", "notification"]:
             if a[2] in ("allow_listener", "disallow_listener"):
                 (self.listeners.add if a[2] == "allow_listener" else self.listeners.discard)(a[3])
-                self.secure["enabled_notification_listeners"] = ":".join(self.listeners)
             if a[2] in ("allow_dnd", "disallow_dnd"):
-                self.secure["enabled_notification_policy_access_packages"] = a[3] if a[2] == "allow_dnd" else ""
+                (self.quiet.add if a[2] == "allow_dnd" else self.quiet.discard)(a[3])
+            if self.old:                        # newer ones write the first of these later, and the second never
+                self.secure["enabled_notification_listeners"] = ":".join(sorted(self.listeners))
+                self.secure["enabled_notification_policy_access_packages"] = ":".join(sorted(self.quiet))
             return 0, ""
+        if a == ["am", "get-current-user"]:
+            return 0, "0\n"
+        if a[:2] == ["dumpsys", "notification"]:
+            if self.old:
+                return 1, ""
+            return 0, (f"    Allowed notification listeners:\n      {':'.join(sorted(self.listeners))} (user: 0 isPrimary: true)\n      com.work.app/com.work.app.L (user: 10 isPrimary: true)\n"
+                       "    Allowed notification assistants:\n      com.google.android.ext.services (user: 0 isPrimary: true)\n"
+                       f"    Allowed condition providers:\n      {':'.join(sorted(self.quiet))} (user: 0 isPrimary: true isUserChanged: true)\n      {':'.join(sorted(x.split('/')[0] for x in self.listeners))} (user: 0 isPrimary: false)\n")
         if a[:3] == ["cmd", "media_session", "volume"]:
             stream = int(a[a.index("--stream") + 1])
             if "--set" in a:

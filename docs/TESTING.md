@@ -24,6 +24,7 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 
 ## Checked in Android's source code for version 1.1.0
 
+- Who may read notifications and change Do Not Disturb is asked from the notification service, because Android 12 and later do not write all of it into the settings.
 - The hidden functions setting, Data Saver exceptions by app number, the order in which an app switch is reported for the app and for its number, which permissions the shell may give and take, that Android ends an app when a permission is taken away, and that it starts an accessibility service again afterwards.
 
 ## Not tested
