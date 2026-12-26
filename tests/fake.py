@@ -36,7 +36,7 @@ class FakePhone:
         return p and p.get("state", "ready") == "ready"
 
     def services(self, key):
-        return "\n".join(f"  {n}/{p[key]}" for n, p in self.packages.items() if p.get(key) and self.ready(n))
+        return "\n".join(f"  {n}/{c}" for n, p in self.packages.items() if p.get(key) and self.ready(n) for c in ([p[key]] if isinstance(p[key], str) else p[key]))
 
     def shell(self, text):
         self.log.append(text)
@@ -103,7 +103,7 @@ class FakePhone:
             alive = a[3] in full and not self.packages[package].get("blocked")
             return 0, f"  * ServiceRecord{{1a2b u0 {a[3]}}}\n    app=ProcessRecord{{9f 1234:{package}/u0a1}}\n" if alive else "  (nothing)\n"
         if a[:2] == ["dumpsys", "accessibility"]:
-            crashed = [f"{{{n}/{p['a11y']}}}" for n, p in self.packages.items() if p.get("blocked") == "crash"]
+            crashed = [f"{{{n}/{p['a11y'][0] if isinstance(p['a11y'], list) else p['a11y']}}}" for n, p in self.packages.items() if p.get("blocked") == "crash"]
             return 0, "User state[\n     Bound services:{}\n     Crashed services:{" + ", ".join(crashed) + "}\n]\n"
         if a[0] == "dpm":
             return 0, "no owners\n"

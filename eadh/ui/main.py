@@ -555,7 +555,7 @@ class MainWindow(wx.Dialog):
                 return
             self.settings["undo_speech"].setdefault(serial, result.undo)
             self.settings.save()
-            if ok:
+            if ok or engine:
                 wx.CallLater(2500, self.ask_heard, serial, engine, result.undo)
         if self.start_job("Setting up", work, done):
             job = self.job

@@ -210,6 +210,49 @@ def test_a_reader_that_does_not_start_gives_the_old_one_back(quick, blocked, mod
     assert phone.secure["enabled_accessibility_services"] == before
 
 
+TALKBACK = "com.google.android.marvin.talkback"
+SELECT = TALKBACK + "/com.google.android.accessibility.selecttospeak.SelectToSpeakService"
+
+
+def full_talkback(phone):
+    """Google's real package: TalkBack and three helpers in one app."""
+    phone.packages[TALKBACK]["a11y"] = ["com.google.android.accessibility.accessibilitymenu.AccessibilityMenuService", SELECT.split("/")[1],
+                                        "com.google.android.accessibility.switchaccess.SwitchAccessService", ".TalkBackService"]
+
+
+def test_the_screen_reader_is_chosen_not_its_helpers(quick):
+    phone, _a, sh = connect()
+    full_talkback(phone)
+    phone.secure["enabled_accessibility_services"] = SELECT + ":" + SANDFLY + "/.SandflyService"
+    r = newreader.set_up(sh, TALKBACK)
+    assert r.ok and "TalkBack is running" in r.summary
+    on = phone.secure["enabled_accessibility_services"]
+    assert "TalkBackService" in on and SELECT in on and "sandfly" not in on and "AccessibilityMenu" not in on
+    reader = screenreader.Reader(sh, TALKBACK)
+    reader.refresh()
+    power = screenreader.POWERS[0]
+    assert reader.state(power)
+    reader.change(power, False)
+    assert phone.secure["enabled_accessibility_services"] == SELECT                       # Select to Speak stays on
+    reader.refresh()
+    assert not reader.state(power)
+
+
+def test_rescue_starts_a_reader_when_only_a_helper_is_on():
+    phone, _a, sh = connect()
+    full_talkback(phone)
+    phone.secure["enabled_accessibility_services"] = SELECT
+    r = rescue.rescue(sh)
+    assert r.ok and "TalkBackService" in phone.secure["enabled_accessibility_services"] and SELECT in phone.secure["enabled_accessibility_services"]
+
+
+def test_stopping_the_setup_halfway_leaves_the_old_reader_on(quick):
+    phone, _a, sh = connect()
+    before, stop = phone.secure["enabled_accessibility_services"], threading.Event()
+    r = newreader.set_up(sh, SANDFLY, report=lambda text: stop.set(), stop=stop)
+    assert not r.ok and "Stopped" in r.summary and phone.secure["enabled_accessibility_services"] == before
+
+
 def test_only_a_new_engine_restarts_the_reader(quick):
     phone, _a, sh = connect()
     new_engine(phone)

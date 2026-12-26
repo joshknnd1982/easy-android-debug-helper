@@ -176,10 +176,17 @@ def enabled_services(sh) -> list:
     return [full_component(s) for s in split_services(sh("settings get secure enabled_accessibility_services").out)]
 
 
+# Services that are no screen reader, although some are inside a screen reader's package. Google's TalkBack package holds four.
+HELPERS = re.compile(r"BrailleBack|BrailleIme|Select_?To_?Speak|SwitchAccess|UniversalSwitch|AccessibilityMenu|AssistantMenu|SoundAmplifier|VoiceAccess|LiveTranscribe|Magnif|ActionBlocks", re.I)
+
+
+def is_helper(component: str) -> bool:
+    return bool(HELPERS.search(component.partition("/")[2]))
+
+
 def is_reader(component: str) -> bool:
     """True for a service that is a screen reader, as far as its name tells."""
-    package, _, name = component.partition("/")
-    return package in KNOWN_READERS and "BrailleBack" not in name or bool(re.search(r"talkback|screen_?reader", component, re.I))
+    return not is_helper(component) and (component.split("/")[0] in KNOWN_READERS or bool(re.search(r"talkback|screen_?reader", component, re.I)))
 
 
 def reader_name(component: str) -> str:
@@ -224,7 +231,8 @@ class Reader:
         self.found = f"Package [{self.package}]" in dump
         self.requested, self.granted = requested_permissions(dump), granted_permissions(dump)
         self.ops = parse_appops(sh(f"appops get {q}").out)
-        self.services = [s for s in accessibility_services(sh) if s.startswith(self.package + "/")]
+        self.services = sorted((s for s in accessibility_services(sh) if s.startswith(self.package + "/")),
+                               key=lambda s: (is_helper(s), not re.search("talkback|reader", s.partition("/")[2], re.I)))        # the screen reader itself first
         listeners = parse_components(sh("cmd package query-services --brief -a android.service.notification.NotificationListenerService").out)
         self.listeners = [full_component(c) for c in listeners if c.startswith(self.package + "/")]
         self.enabled = enabled_services(sh)
@@ -251,7 +259,7 @@ class Reader:
     def state(self, power: Power):
         """True, False, or None when the phone does not say."""
         if power.kind == "service":
-            return any(s in self.enabled for s in self.services)
+            return any(s in self.enabled for s in self.services if not is_helper(s) or is_helper(self.services[0]))
         if power.kind == "shortcut":
             return any(full_component(c) in self.services for c in split_services(self.shortcut))
         if power.kind == "listener":
@@ -323,7 +331,7 @@ class Reader:
 
     def _service(self, on: bool):
         current = enabled_services(self.sh)
-        mine = self.services
+        mine = [s for s in self.services if not is_helper(s)] or self.services          # Select to Speak and the like stay as they are
         others = [s for s in current if on and s not in mine and is_reader(s)]        # two readers must not talk at once
         already = [s for s in current if s in mine]
         wanted = [s for s in current if s not in mine and s not in others] + ((already or mine[:1]) if on else [])

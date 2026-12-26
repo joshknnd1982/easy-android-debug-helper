@@ -67,6 +67,11 @@ def open_app(sh, package: str) -> bool:
     return False
 
 
+def back(sh, services: list) -> None:
+    for command in screenreader.service_commands(services):
+        sh(command)
+
+
 def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None) -> Outcome:
     """reader and engine are package names; an empty name leaves that part as it is."""
     result = Outcome()
@@ -95,6 +100,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         tell(words[-1])
 
     if stop and stop.is_set():
+        result.summary = " ".join([*words, "Stopped."])
         return result
 
     if reader:
@@ -104,7 +110,11 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
             return result
         result.changed_speech = True
         results = app.turn_on_everything(tell, stop, True)
-        component = app.services[0]
+        component = next((s for s in screenreader.enabled_services(sh) if s in app.services and not screenreader.is_helper(s)), app.services[0])
+        if stop and stop.is_set():
+            back(sh, before)
+            result.summary = "Stopped. The accessibility services are as they were before."
+            return result
         for attempt in range(6):
             if is_running(sh, component):
                 break
@@ -113,10 +123,9 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
             time.sleep(WAIT)
         else:
             reason = why_not(sh, component)
-            for command in screenreader.service_commands(before):
-                sh(command)
-            back = " and ".join(reader_name(s) for s in before if screenreader.is_reader(s))
-            result.summary = " ".join([f"{reader_name(reader)} did not start. {reason}", f"{back} is on again." if back else "", *words]).replace("  ", " ").strip()
+            back(sh, before)
+            old = " and ".join(reader_name(s) for s in before if screenreader.is_reader(s))
+            result.summary = " ".join([f"{reader_name(reader)} did not start. {reason}", f"{old} is on again." if old else "", *words]).replace("  ", " ").strip()
             return result
         refused = sum(not ok for ok, _t in results)
         words.append(f"{reader_name(reader)} is running and has {len(results) - refused} kinds of access." + (f" {refused} were refused; the command output has the reasons." if refused else ""))

@@ -235,14 +235,14 @@ def rescue(sh, engine: str = "", remembered: dict = None, report=None, start_rea
     result.undo["volumes"] = volumes
 
     services = screenreader.split_services(result.undo.get("enabled_accessibility_services") or "")
-    if services:
+    if services and not all(screenreader.is_helper(screenreader.full_component(s)) for s in services):
         restart_services(sh, services)
         step(True, "The screen reader was restarted.")
     elif start_reader:
         service = reader_to_start(sh, remembered.get("services"))
         if service:
-            restart_services(sh, [service])
-            services = [service]
+            services = [*services, service]
+            restart_services(sh, services)
             name = screenreader.KNOWN_READERS.get(service.split("/")[0], service.split("/")[0])
             step(True, f"No screen reader was on. {name} was turned on.")
         else:
