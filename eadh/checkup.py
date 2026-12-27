@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from . import errors, newreader, rescue, screenreader
+from . import errors, newreader, origin, rescue, screenreader
 from .adb import looks_failed, sh_quote
 from .screenreader import full_component, is_reader, reader_name, split_services
 
@@ -131,18 +131,23 @@ def _shortcut(d, reader):
     else:
         what = f"It starts {', '.join(reader_name(t) for t in target)} now." if target else "It is not set. Many devices then start TalkBack, others do nothing."
         yield Finding(TIP, "Holding both volume keys is not set to start your screen reader", what + " With the shortcut you can turn speech on again yourself if it stops.",
-                      [_put("secure", "accessibility_shortcut_target_service", ":".join([*target, reader])), _put("secure", "accessibility_shortcut_on_lock_screen", 1)], f"Holding both volume keys turns {reader_name(reader)} on and off, also on the lock screen.")
+                      [_put("secure", "accessibility_shortcut_target_service", ":".join([*target, reader])), _put("secure", "accessibility_shortcut_on_lock_screen", 1), _put("secure", "accessibility_shortcut_dialog_shown", 1)], f"Holding both volume keys turns {reader_name(reader)} on and off, also on the lock screen.")
 
 
 def _limits(d, readers):
     """Only for apps that the person installed: Android itself takes care of the built-in ones."""
     mine = set(re.findall(r"^package:([\w.]+)", d.ask("pm list packages -3"), re.M))
     spared = d.ask("dumpsys deviceidle whitelist")
-    engine = rescue.current_engine(d.sh)
+    engine, sources = rescue.current_engine(d.sh), origin.parse(d.ask("pm list packages -i"))
     for package in dict.fromkeys([*(s.split("/")[0] for s in readers), engine]):
         if package not in mine:
             continue
         name = newreader.engine_name(package) if package == engine else reader_name(package)
+        if sources.get(package) in origin.STORES:
+            yield Finding(FINE, f"{name} appears installed from {origin.source_name(sources[package])}", "Banking apps and others that ask for this do not object to it.")
+        elif package in sources and origin.PLAY in sources:
+            yield Finding(TIP, f"{name} does not name a store", "Some banking apps and others refuse to run beside a screen reader or speech engine that did not come from a store.",
+                          [origin.command(package, origin.PLAY, screenreader.enabled_services(d.sh))], f"Make {name} appear installed from Google Play. Its settings stay. Speech stops for a moment, for a big app up to a minute.", True)
         if re.search(rf"(?:^|,){re.escape(package)}(?:,|\s|$)", spared, re.M):
             yield Finding(FINE, f"The battery saver leaves {name} alone", "Android does not pause it to save power.")
         else:

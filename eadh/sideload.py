@@ -7,7 +7,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import apkinfo, errors, log
+from . import apkinfo, errors, log, origin
 from .adb import looks_failed, sh_quote
 
 BUNDLES = (".apks", ".apkm", ".xapk")
@@ -19,7 +19,6 @@ OPTIONS = [      # key, label, adb flags, on by default
     ("downgrade", "Allow an older version to replace a newer one (Android may still refuse)", ["-d"], False),
     ("test", "Allow test versions of apps", ["-t"], True),
     ("old", "Allow very old apps that Android 14 and later block", ["--bypass-low-target-sdk-block"], False),
-    ("store", "Mark the apps as installed by the Play Store", ["-i", "com.android.vending"], False),
 ]
 
 ABI = re.compile(r"(arm64_v8a|armeabi_v7a|armeabi|x86_64|x86|mips64|mips|riscv64)$")
@@ -36,6 +35,7 @@ class Job:
     problem: str = ""
     status: str = "waiting"
     message: str = ""
+    play: str = ""                  # yes: it appears installed from Google Play. no: it should, but does not
 
     def describe(self) -> str:
         parts = [self.title]
@@ -139,35 +139,60 @@ def reason(output: str) -> str:
     return errors.tell(output) + (f" Android's code: {m.group(1)}." if m else "")
 
 
-def install(adb, serial: str, job: Job, flags: list, stop=None) -> bool:
-    """Install one job. Sets job.status and job.message. Never raises for a bad file."""
+def prepare(adb, serial: str, job: Job, folder: str) -> tuple:
+    """The files to send: (app files, [(extra data file, its name)], package). A bundle is unpacked into the folder first."""
+    if not job.bundle:
+        return job.files, [], job.package
+    abis = adb.shell("getprop ro.product.cpu.abilist", serial).out.strip().split(",")
+    files, extra, job.package = unpack_bundle(job.files[0], folder, [a for a in abis if a])
+    return files, extra, job.package
+
+
+def copy_extra(adb, serial: str, job: Job, package: str, extra: list, stop=None) -> str:
+    """The big data files that some games bring. Returns "" or what went wrong."""
+    for local, name in extra:
+        folder = f"/sdcard/Android/obb/{package}"
+        adb.shell(f"mkdir -p {sh_quote(folder)}", serial)
+        r = adb.stream(adb.argv(["push", local, f"{folder}/{name}"], serial), None, stop, 3600)
+        if looks_failed(r.code, r.out):
+            return "Its extra data file could not be copied. " + r.why
+    return ""
+
+
+def finish(job: Job, chooser, wanted: bool, more: str = "") -> None:
+    """The app is on the device. Ask Android whether other apps really see Google Play as its source."""
+    job.status, job.message, job.play = "installed", "installed" + more, ""
+    if wanted and chooser.kept(job.package):
+        job.play, job.message = "yes", f"installed, appears installed from Google Play{more}"
+    elif wanted:
+        job.play = "no"
+        job.message += "" if not chooser.play else ". The device did not let it appear installed from Google Play"
+
+
+def install(adb, serial: str, job: Job, flags: list, stop=None, chooser=None) -> bool:
+    """Install one job. Sets job.status and job.message. Never raises for a bad file. chooser: see origin.Chooser."""
     if job.problem:
         job.status, job.message = "failed", job.problem
         return False
     job.status = "installing"
     try:
         with tempfile.TemporaryDirectory(prefix="eadh-") as temp:
-            files, extra, package = job.files, [], job.package
-            if job.bundle:
-                abis = adb.shell("getprop ro.product.cpu.abilist", serial).out.strip().split(",")
-                files, extra, package = unpack_bundle(job.files[0], temp, [a for a in abis if a])
-                job.package = package
+            files, extra, package = prepare(adb, serial, job, temp)
             verb = "install" if len(files) == 1 else "install-multiple"
-            r = adb.stream(adb.argv([verb, "-r", *flags, *files], serial), None, stop, 1800)
+            wanted = bool(chooser and chooser.wants(package, files))
+            for options in chooser.options(package, wanted) if chooser else [[]]:
+                r = adb.stream(adb.argv([verb, "-r", *flags, *options, *files], serial), None, stop, 1800)
+                if "INSTALL_" in r.out or not origin.REFUSES_FLAG.search(r.out):
+                    break                                               # only a device that does not take the store's name gets the app without it
             if stop and stop.is_set():
                 job.status, job.message = "stopped", "stopped"
                 return False
             if looks_failed(r.code, r.out) or "Success" not in r.out:
                 job.status, job.message = "failed", "failed: " + reason(r.out)
                 return False
-            for local, name in extra:
-                folder = f"/sdcard/Android/obb/{package}"
-                adb.shell(f"mkdir -p {sh_quote(folder)}", serial)
-                r = adb.stream(adb.argv(["push", local, f"{folder}/{name}"], serial), None, stop, 3600)
-                if looks_failed(r.code, r.out):
-                    job.status, job.message = "installed", "installed, but its extra data file could not be copied. " + r.why
-                    return True
-            job.status, job.message = "installed", "installed"
+            problem = copy_extra(adb, serial, job, package, extra, stop)
+            finish(job, chooser, wanted)
+            job.message += ". " + problem if problem else ""
             return True
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError, apkinfo.NotAnApk) as e:
         log.error(f"sideload of {job.title} failed")
@@ -175,11 +200,16 @@ def install(adb, serial: str, job: Job, flags: list, stop=None) -> bool:
         return False
 
 
-def summary(jobs: list) -> str:
+def summary(jobs: list, chooser=None) -> str:
     good = sum(j.status == "installed" for j in jobs)
     bad = sum(j.status == "failed" for j in jobs)
     left = len(jobs) - good - bad
     text = f"{good} of {len(jobs)} installed."
+    marked, refused = sum(j.play == "yes" for j in jobs), sum(j.play == "no" for j in jobs)
+    if marked:
+        text += f" {marked} appear{'s' if marked == 1 else ''} installed from Google Play."
+    if refused:
+        text += " This device has no Google Play, so nothing can appear installed from it." if chooser and not chooser.play else f" {refused} could not be made to appear installed from Google Play."
     if bad:
         text += f" {bad} failed."
     if left:

@@ -331,7 +331,8 @@ class Adb:
         except FileNotFoundError:
             return Result(-1, f"error: {tool} is not installed on this PC.", [], errors.not_installed(tool))
 
-    def shell(self, command: str, serial: str = "", timeout: float = 60, private: str = "") -> Result:
+    def shell(self, command: str, serial: str = "", timeout: float = 0, private: str = "") -> Result:
+        timeout = timeout or (1200 if "eadh_install" in command else 60)          # the device installs a big app itself; see origin.py
         return self.run(["shell", command], serial, timeout=timeout, private=private)
 
     def devices(self) -> list:

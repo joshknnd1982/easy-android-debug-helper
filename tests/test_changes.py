@@ -46,7 +46,7 @@ class Bench:
         same = lambda k, v: ":".join(screenreader.full_component(s) for s in v.split(":")) if k == changes.SERVICES else v      # noqa: E731
         return copy.deepcopy({"secure": {k: same(k, v) for k, v in p.secure.items() if v}, "global": p.globals, "system": p.system, "battery": p.whitelist, "listeners": p.listeners, "quiet": p.quiet, "data": p.data, "screen": p.screen,
                               "ops": {k: v for t in (p.ops, p.uid_ops) for k, v in t.items() if v != "default"}, "volumes": p.volumes,
-                              "granted": {n: x.get("granted") or set() for n, x in p.packages.items()}, "state": {n: x.get("state", "ready") for n, x in p.packages.items()}})
+                              "granted": {n: x.get("granted") or set() for n, x in p.packages.items()}, "source": {n: x.get("installer") for n, x in p.packages.items()}, "state": {n: x.get("state", "ready") for n, x in p.packages.items()}})
 
     def back(self, **more):
         return changes.take_back(self.raw, self.book, self.items, **more)

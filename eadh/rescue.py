@@ -24,7 +24,7 @@ ENGINE_NAMES = {
 }
 SETTINGS = ("tts_default_synth", "tts_default_rate", "tts_default_pitch", "tts_default_locale",
             "enabled_accessibility_services", "accessibility_enabled")
-SHORTCUT = ("accessibility_shortcut_target_service", "accessibility_shortcut_on_lock_screen")      # holding both volume keys
+SHORTCUT = ("accessibility_shortcut_target_service", "accessibility_shortcut_on_lock_screen", "accessibility_shortcut_dialog_shown")      # holding both volume keys
 STREAMS = ((10, "accessibility"), (3, "media"))
 NOT_KEPT = ("The device did not keep the new speech engine. What you can do: open the engine's own app once on the device, let it finish its setup or download a voice, "
             "then try again. Or choose another engine on the Speech rescue page.")

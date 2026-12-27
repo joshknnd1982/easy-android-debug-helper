@@ -17,7 +17,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import errors, log, newreader, paths, permissions, rescue, screenreader
+from . import errors, log, newreader, origin, paths, permissions, rescue, screenreader
 from .adb import looks_failed, sh_quote
 from .screenreader import POWERS, full_component, is_helper, reader_name, split_services
 
@@ -31,6 +31,7 @@ SETTING_NAMES = {
     "tts_default_synth": "Speech engine", "tts_default_rate": "Speech rate", "tts_default_pitch": "Speech pitch", "tts_default_locale": "Speech language",
     SERVICES: "Screen reader and other accessibility services", "accessibility_enabled": "Screen reader and other accessibility services",
     "accessibility_shortcut_target_service": "Volume key shortcut", "accessibility_shortcut_on_lock_screen": "Volume key shortcut on the lock screen",
+    "accessibility_shortcut_dialog_shown": "Volume key shortcut without a question first",
     "hidden_api_policy": "Android's hidden functions for all apps", "adb_allowed_connection_time": "How long the device trusts this PC", "adb_wifi_enabled": "Wireless debugging",
 }
 STREAM_NAMES = {"0": "phone call", "1": "system sound", "2": "ringtone", "3": "media", "4": "alarm", "5": "notification", "8": "dial tone", "10": "accessibility", "11": "assistant"}
@@ -98,6 +99,8 @@ def touches(command: str) -> list:
             found.append(("state", user, a[2]))
         elif a[0] == "pm" and verb == "uninstall" and user:                 # a built-in app taken away from one user
             found.append(("removed", user, a[-1]))
+        elif a[0] == "eadh_source" and len(a) > 1 and "." in verb:          # see origin.py
+            found.append(("source", user, verb))
         elif a[0] == "appops" and verb == "set":
             rest = [w for w in a[2:] if w != "--uid"]
             if len(rest) == 3 and "." in rest[0]:
@@ -198,6 +201,11 @@ class State:
             if not found:
                 raise Unknown("the device did not say how loud it is")
             return found[1]
+        if kind == "source":
+            found = origin.parse(self.ask("pm list packages -i"))
+            if key[2] not in found:
+                raise Unknown("the app is not on the device")
+            return found[key[2]]
         if kind in ("state", "removed", "installed"):
             who = f"--user {sh_quote(key[1])}" if kind != "installed" and key[1] else ""
             if kind != "state":
@@ -238,6 +246,8 @@ def back_commands(key: tuple, was, now) -> list:
         return [f"cmd notification {'allow' if was else 'disallow'}_dnd {sh_quote(key[1])}"]
     if kind == "volume":
         return [f"cmd media_session volume --stream {key[1]} --set {was}"]
+    if kind == "source":
+        return [origin.command(key[2], was)]
     if kind == "state":
         return [f"pm {'enable' if was == 'on' else 'disable-user'} {who}{sh_quote(key[2])}"]
     if kind == "removed":
@@ -311,9 +321,12 @@ class Recorder:
         return self.known
 
     def before(self, command: str) -> None:
+        self.remember(touches(command))
+
+    def remember(self, keys: list) -> None:
         """A problem here is only logged: it must never keep speech from coming back."""
         try:
-            new = [k for k in touches(command) if k not in self.items]
+            new = [k for k in keys if k not in self.items]
             for key in new:
                 if key[0] == "op":                                          # a whole set of switches follows, so ask for all in one go
                     self.state.load_ops(key[1], key[2], [key[3], *(o for p in POWERS for o in p.ops)])
@@ -405,6 +418,8 @@ def _word(key: tuple, value) -> str:
         return " and ".join(app_name(s.split("/")[0]) for s in split_services(value or "")) or "not set"
     if kind == "setting" and key[3] == "tts_default_synth":
         return app_name(value) if value else "Android's own choice"
+    if kind == "source":
+        return origin.source_name(value)
     if value is None:
         return "normal"
     if value == "":
@@ -427,6 +442,9 @@ def rows(found: dict, items: dict) -> list:
             app = items[key]["name"] or key[1] if kind == "data" else key[1].split("/")[0] if kind in ("battery", "listener", "dnd") else key[2]
             title = _title(key)
             name, text = f"{app_name(app)}: {title}", f"{app_name(app)}: {title}, {values}"
+        elif kind == "source":
+            app, title, name = key[2], kind, f"{app_name(key[2])}: Appears installed from"
+            text = f"{name}, {values}"
         elif kind in ("state", "removed", "installed"):
             app, title = key[-1], kind
             name = text = app_name(app) + ": " + {"state": f"the app was turned {was}, is turned {now}", "removed": "the built-in app was removed", "installed": "the app was installed by this program"}[kind]
@@ -563,12 +581,14 @@ def _take_back(sh, book, items, keys, keep_speech, remove_apps, tell, stop, wire
     ran_without = {full_component(s).split("/")[0] for s in (split_services(first["was"] or "") if first else speech.services)}     # was on before any change
     needy = {s.split("/")[0] for s in speech.services} - ran_without
     restart = False
-    order = {"permission": 1, "op": 1, "battery": 1, "data": 1, "listener": 1, "dnd": 1, "setting": 2, "removed": 3, "state": 4, "volume": 5, "installed": 6}
+    order = {"permission": 1, "op": 1, "battery": 1, "data": 1, "listener": 1, "dnd": 1, "setting": 2, "source": 2, "removed": 3, "state": 4, "volume": 5, "installed": 6}
     for key in sorted((k for k in todo if not is_speech(k)), key=lambda k: 9 if k[-1] in CONNECTION else order.get(k[0], 5)):       # 2. all the rest
         if stop and stop.is_set():
             break
         (was, now), row = found[key], rows({key: found[key]}, items)[0]
         name = row.name
+        if key[0] == "source" and ("installed", key[2]) in todo and key[2] not in speech.packages:
+            continue                                                        # it is removed anyway
         if key[0] == "op" and key[3] in KEEP_OPS and key[2] in needy:
             stay.add(key)
             tell(f"{name}: stays, because the screen reader that is on needs it.")

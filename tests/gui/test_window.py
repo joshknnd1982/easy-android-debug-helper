@@ -172,7 +172,7 @@ def real_key(w, code):
     pump(seconds=0.02)
 
 
-@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 24, 33])
+@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 16, 25, 34, 35])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
     window.show_page(number)
@@ -202,7 +202,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
         seen.append(window.current.title)
         assert window.FindFocus() is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
-    assert len(set(seen)) == len(window.pages) == 35 and window.current is window.pages[0]
+    assert len(set(seen)) == len(window.pages) == 36 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
     assert window.current is window.pages[-1]
     press(window, wx.WXK_PAGEDOWN, ctrl=True)
@@ -215,11 +215,11 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
          "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "explain": [(ord("E"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
-         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "repair": [(ord("F"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "repair": [(ord("F"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)], "from_play": [(ord("P"), 1, 1)], "finish": [(ord("D"), 1, 1)],
          "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "repair": "repair", "setup": "set_up", "full": "full_access", "take_back": "take_back",
+METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "repair": "repair", "setup": "set_up", "full": "full_access", "take_back": "take_back", "from_play": "go_to_origin", "finish": "finish",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 
@@ -408,13 +408,13 @@ def test_which_apps_have_a_permission(window, monkeypatch):
 def test_sideload_page(window, tmp_path):
     for name in ("one", "two", "bad"):
         make_apk(tmp_path / f"{name}.apk", f"com.example.{name}")
-    page = window.pages[4]
+    page, window.answer = window.pages[4], False
     window.show_page(4)
     page.add([str(p) for p in tmp_path.iterdir()])
     assert pump(lambda: len(page.jobs) == 3, 5)
     page.on_run()
     finish(window)
-    assert speech.spoken[-1].startswith("2 of 3 installed. 1 failed. The same app from another maker") and speech.spoken[-1].endswith("Press F6 for each reason.")
+    assert speech.spoken[-1].startswith("2 of 3 installed. 2 appear installed from Google Play. 1 failed. The same app from another maker") and speech.spoken[-1].endswith("Press F6 for each reason.")
     assert any("Uninstall the installed one first" in s for s in page.list.GetStrings())
     page.list.SetFocus()
     page.remove()
@@ -467,15 +467,18 @@ def test_setup_window(window):
     """The real window that asks what to set up: names, order, and new apps already chosen."""
     seen = []
 
-    def look_and_close():
-        d = next(x for x in wx.GetTopLevelWindows() if x.GetTitle().startswith("Set up a screen reader"))
+    def look_and_close(d):
         seen.extend(check(controls(d), "set up"))
         seen.append([c.GetStringSelection() for c in controls(d) if isinstance(c, wx.Choice)])
         d.EndModal(wx.ID_OK)
     found = {"readers": ["com.google.android.marvin.talkback", "org.new.reader"], "engines": ["com.google.android.tts", "com.new.voice"], "on": ["com.google.android.marvin.talkback"], "engine": "com.google.android.tts", "known": {"com.google.android.marvin.talkback", "org.new.reader"}}
-    wx.CallLater(300, look_and_close)
-    assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True)
-    assert seen == [["org.new.reader, just installed", "com.new.voice, just installed"]]
+    in_dialog("Set up a screen reader", look_and_close)
+    assert window.ask_setup(found, {"org.new.reader", "com.new.voice"}) == ("org.new.reader", "com.new.voice", True, "")
+    assert seen == [["org.new.reader, just installed", "com.new.voice, just installed", "The new screen reader, if you choose one above"]]
+    seen.clear()
+    found["readers"].append(MENU)
+    in_dialog("Set up a screen reader", look_and_close)                           # Shortcut Menu is no screen reader: it is only offered for the volume keys
+    assert window.ask_setup(found, {MENU}) == ("", "", True, MENU) and seen == [["Keep the present one", "Keep the present one", "Shortcut Menu"]]
 
 
 def test_several_new_readers_and_engines_ask_for_the_combination(window, tmp_path, monkeypatch):
@@ -497,7 +500,7 @@ def test_several_new_readers_and_engines_ask_for_the_combination(window, tmp_pat
         if not d:
             wx.CallLater(200, choose)
             return
-        reader, engine = [c for c in controls(d) if isinstance(c, wx.Choice)]
+        reader, engine, _keys = [c for c in controls(d) if isinstance(c, wx.Choice)]
         seen.append((check(controls(d), "combination"), sum("just installed" in s for s in reader.GetStrings()), sum("just installed" in s for s in engine.GetStrings())))
         reader.SetSelection(next(i for i, s in enumerate(reader.GetStrings()) if "sandfly" in s.lower()))
         engine.SetSelection(next(i for i, s in enumerate(engine.GetStrings()) if "rhvoice" in s.lower()))
@@ -533,8 +536,7 @@ def test_fix_speech_and_sound(window, monkeypatch):
     phone.system["master_balance"] = "-1.0"
     seen, answers = [], [False, False, True]                     # keep the voices; it does not work yet; restart
 
-    def choose():
-        d = next(x for x in wx.GetTopLevelWindows() if x.GetTitle() == "Fix speech and sound problems")
+    def choose(d):
         boxes = [c for c in controls(d) if isinstance(c, wx.CheckBox)]
         seen.extend(check(controls(d), "repair") + [b.GetValue() for b in boxes])
         boxes[3].SetValue(True)
@@ -542,7 +544,7 @@ def test_fix_speech_and_sound(window, monkeypatch):
     monkeypatch.setattr(window, "ask", lambda text: window.asked.append(text) or answers.pop(0))
     steps = []
     monkeypatch.setattr(window, "run_steps", lambda title, s: steps.append(s))
-    wx.CallLater(300, choose)
+    in_dialog("Fix speech and sound", choose)
     window.repair()
     finish(window)
     assert seen == [True, True, True, False] and "voices" in window.asked[0]
@@ -552,6 +554,7 @@ def test_fix_speech_and_sound(window, monkeypatch):
     assert pump(lambda: steps == [[("adb", ["reboot"])]], 6) and "PIN" in window.asked[2]
 
 
+MENU = "io.github.aaron_gh.shortcutmenu"
 SANDFLY, TALKBACK, GOOGLE = "io.github.aaron_gh.sandfly", "com.google.android.marvin.talkback", "com.google.android.tts"
 
 
@@ -666,10 +669,10 @@ def test_installed_apps_are_remembered_and_stay_unless_chosen(window, tmp_path):
     page.add([str(p) for p in tmp_path.iterdir()])
     assert pump(lambda: len(page.jobs) == 2, 5)
     page.on_run()
-    window.phone.packages["com.new.game"] = dict(system=False)
     finish(window)
     page = open_page(window, P.ChangesPage)
-    assert pump(lambda: page.list.GetString(0) == "com.new.game: the app was installed by this program", 5) and page.list.GetCount() == 1
+    assert pump(lambda: page.list.GetStrings() == ["com.example.game: Appears installed from, was no store, is Google Play", "com.new.game: the app was installed by this program"], 5)
+    page.list.SetSelection(1)
     seen = []
 
     def look(d):

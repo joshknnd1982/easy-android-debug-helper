@@ -8,7 +8,7 @@ import webbrowser
 
 import wx
 
-from .. import changes, device, errors, log, permissions, rescue, setup_help, sideload, speech, tools_install
+from .. import changes, device, downloads, errors, log, origin, permissions, rescue, setup_help, sideload, speech, swap, tools_install
 from ..adb import Adb, find_platform_tools, looks_failed, sh_quote
 from ..screenreader import (KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
                             is_reader, reader_name, start_shizuku)
@@ -31,7 +31,7 @@ class DevicePage(BasePage):
         self.steps = w.reading_box(self, self.box, "Steps to turn on debugging", 170, 1)
         for c in (self.kind, self.how, self.reader):
             c.Bind(wx.EVT_CHOICE, lambda e: self.show_steps())
-        w.buttons(self, self.box, ("&Look for devices again", m.refresh_all), ("&About this device", self.about))
+        w.buttons(self, self.box, ("&Look for devices again", m.refresh_all), ("&About this device", self.about), ("Turn debugging off, when you are finished...", m.finish))
         self.pair_address = w.text(self, self.box, "Pairing address, for example 192.168.1.20:37123")
         self.pair_code = w.text(self, self.box, "Pairing code, six digits")
         w.buttons(self, self.box, ("Pa&ir", self.pair))
@@ -758,12 +758,14 @@ class SideloadPage(BasePage):
 
     def build(self):
         self.jobs, self.paths = [], []
-        self.add_button, *_ = w.buttons(self, self.box, ("Add &files...", self.add_files), ("Add a fol&der...", self.add_folder))
+        self.add_button, *_ = w.buttons(self, self.box, ("Add &files...", self.add_files), ("Add a fol&der...", self.add_folder), ("Do&wnload a screen reader or speech engine...", self.download))
         self.first = self.add_button
         self.deep = w.check(self, self.box, "Folders: also look in the folders inside", True)
         self.list = w.listbox(self, self.box, "Apps to install", ["The list is empty"], 170, 2)
         w.buttons(self, self.box, ("&Install all", self.on_run), ("&Remove the selected app from the list", self.remove), ("Empty the list", self.empty))
         self.options = [(flags, w.check(self, self.box, label, on)) for _key, label, flags, on in sideload.OPTIONS]
+        self.play = w.check(self, self.box, "Make all apps appear installed from Google Play. Screen readers and speech engines always do", self.main.settings["from_play"])
+        self.play.Bind(wx.EVT_CHECKBOX, lambda e: self.keep_choice())
         self.after = w.check(self, self.box, "Afterwards, offer to set up new screen readers and speech engines", True)
         self.list.Bind(wx.EVT_KEY_DOWN, self.on_key)
 
@@ -787,7 +789,39 @@ class SideloadPage(BasePage):
         self.main.say("Looking for app files")
         self.main.background(lambda: sideload.scan_folder(folder, deep), lambda found: self.add(found) if found else self.main.tell("There are no app files in that folder."))
 
-    def add(self, paths):
+    def keep_choice(self):
+        self.main.settings["from_play"] = self.play.GetValue()
+        self.main.settings.save()
+
+    def download(self):
+        """Get a file from its maker and put it in the list."""
+        main = self.main
+        if main.job:
+            main.say(f"{main.job.title} is still running")
+            return
+        item = w.pick(self, "Download from the maker's releases on GitHub", [(i, i.title) for i in downloads.ITEMS], main.say, list_label="What to download")
+        if not item:
+            return
+        watch = main.info.get("kind") == "watch"
+
+        def work(job):
+            last = [-1]
+
+            def progress(percent, words):
+                if percent // 25 != last[0]:
+                    last[0] = percent // 25
+                    job.report(f"{words}, {percent} percent")
+                    wx.CallAfter(main.say, f"{percent} percent")
+            try:
+                job.result, version, checked = downloads.get(item, watch, progress, job.stop)
+            except downloads.DownloadError as e:
+                return False, str(e)
+            return True, (f"{version or item.title} is downloaded and in the list. " + ("It is the file that GitHub describes. " if checked else "GitHub gives no checksum for this file, so only its size was checked. ")
+                          + "Press Install all to put it on the device.")
+        if main.start_job(f"Downloading {item.title.split(',')[0]}", work, lambda ok: ok and self.add([job.result], False)):
+            job = main.job
+
+    def add(self, paths, speak=True):
         if self.main.job:
             self.main.say(f"{self.main.job.title} is still running")
             return
@@ -798,7 +832,8 @@ class SideloadPage(BasePage):
             self.paths, self.jobs = wanted, jobs or []
             self.fill(min(before, max(0, len(self.jobs) - 1)))
             bad = sum(bool(j.problem) for j in self.jobs)
-            self.main.say(f"{len(self.jobs)} apps in the list." + (f" {bad} cannot be used." if bad else ""))
+            if speak or bad:
+                self.main.say(f"{len(self.jobs)} apps in the list." + (f" {bad} cannot be used." if bad else ""))
             self.list.SetFocus()
         self.main.background(lambda: sideload.plan(wanted), show)
 
@@ -836,18 +871,19 @@ class SideloadPage(BasePage):
             self.main.tell("None of these files can be installed. Each line says why.")
             return
         flags = [f for fl, box in self.options if box.GetValue() for f in fl]
-        jobs, main = list(self.jobs), self.main
+        jobs, main, everything = list(self.jobs), self.main, self.play.GetValue()
         for j in jobs:
             if not j.problem:
                 j.status, j.message = "waiting", ""
 
         def work(job):
             before = job.recorder.apps()        # an app that was there already is not ours to remove
+            job.chooser = origin.Chooser(job.raw, everything, lambda package: job.recorder.remember([("source", "", package)]))
             for n, one in enumerate(jobs, 1):
                 if job.stop.is_set():
                     break
                 wx.CallAfter(main.say, f"{n} of {len(jobs)}, {one.title}")
-                ok = sideload.install(main.adb, job.serial, one, flags, job.stop)
+                ok = sideload.install(main.adb, job.serial, one, flags, job.stop, job.chooser)
                 job.report(f"{n} of {len(jobs)}: {one.title}: {one.message}")
                 if ok and one.package and before and one.package not in before:
                     job.recorder.installed(one.package)
@@ -855,7 +891,7 @@ class SideloadPage(BasePage):
                 if not ok and not job.stop.is_set():
                     wx.CallAfter(main.say, f"{one.title} {errors.what(one.message)}")
             failed = [j.title for j in jobs if j.status == "failed"]
-            words = sideload.summary(jobs)
+            words = sideload.summary(jobs, job.chooser)
             if failed:
                 words += " Press F6 for each reason."
             return not failed, words
@@ -866,10 +902,51 @@ class SideloadPage(BasePage):
                 if page.built and isinstance(page, (ReaderPage, RescuePage)):
                     page.device_changed()
             self.fill()
-            new = {j.package: j.files for j in jobs if j.status == "installed" and j.package}
-            if new and self.after.GetValue():
-                main.set_up(new)
-        main.start_job(f"Installing {len(jobs)} app{'s' if len(jobs) != 1 else ''}", work, done)
+            stuck = [j for j in jobs if swap.clashes(j)]
+            if stuck and not job.stop.is_set() and self.ask_replace(stuck):
+                self.replace(jobs, stuck, flags, everything)
+            else:
+                self.offer(jobs)
+        if main.start_job(f"Installing {len(jobs)} app{'s' if len(jobs) != 1 else ''}", work, done):
+            job = main.job
+
+    def offer(self, jobs):
+        """Ask which new screen reader and speech engine to use."""
+        new = {j.package: j.files for j in jobs if j.status == "installed" and j.package}
+        if new and self.after.GetValue():
+            self.main.set_up(new)
+
+    def ask_replace(self, stuck):
+        one = len(stuck) == 1
+        return self.main.ask((f"{stuck[0].title} was" if one else f"{len(stuck)} apps were") + " not installed, because a newer version, or the same app from another maker, is on the device"
+                             + (".\n\n" if one else ":\n" + "\n".join(j.title for j in stuck) + "\n\n")
+                             + f"The program can remove the installed {'one' if one else 'ones'} first. That deletes {'its' if one else 'their'} data and settings and cannot be undone. If the app can save its settings to a file, do that before.\n\n"
+                             "The new app gets the access that the old one had. A screen reader or speech engine that is in use is turned on again, and the device is silent for up to a minute. "
+                             f"If the new app does not go in, the old one comes back, without its data.\n\nReplace {'it' if one else 'them'} now?")
+
+    def replace(self, jobs, stuck, flags, everything):
+        main = self.main
+
+        def work(job):
+            chooser = origin.Chooser(job.raw, everything, lambda package: job.recorder.remember([("source", "", package)]))
+            for n, one in enumerate(stuck, 1):
+                if job.stop.is_set():
+                    break
+                wx.CallAfter(main.say, f"{n} of {len(stuck)}, {one.title}")
+                swap.swap(main.adb, job.raw, job.serial, one, flags, chooser, job.report, job.stop)
+                job.report(f"{n} of {len(stuck)}: {one.title}: {one.message}")
+                wx.CallAfter(self.fill)
+            good = sum(j.status == "installed" for j in stuck)
+            bad = [j.message for j in stuck if j.status == "failed"]
+            return good == len(stuck), f"{good} of {len(stuck)} replaced. " + (errors.main_reason(bad) + " Press F6 for each reason." if bad else "")
+
+        def done(_ok):
+            for page in main.pages:
+                if page.built and isinstance(page, (ReaderPage, RescuePage)):
+                    page.device_changed()
+            self.fill()
+            self.offer(jobs)
+        main.start_job(f"Replacing {len(stuck)} app{'s' if len(stuck) != 1 else ''}", work, done)
 
 
 # ----- Take back changes -------------------------------------------------------------------------------------------

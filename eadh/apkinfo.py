@@ -21,6 +21,7 @@ class ApkInfo:
     min_sdk: int = 0
     permissions: list = field(default_factory=list)
     services: list = field(default_factory=list)      # (name, permission that guards it)
+    speech_engine: bool = False                       # it says that it can speak for other apps
 
 
 # Attribute names by resource number, for files whose attribute names were removed.
@@ -116,6 +117,8 @@ def _element(info: ApkInfo, tag: str, attrs: dict) -> None:
         info.permissions.append(attrs["name"])
     elif tag == "service":
         info.services.append((str(attrs.get("name", "")), str(attrs.get("permission", ""))))
+    elif tag == "action" and attrs.get("name") == "android.intent.action.TTS_SERVICE":
+        info.speech_engine = True
 
 
 def read_apk(source) -> ApkInfo:
@@ -151,3 +154,26 @@ def is_screen_reader(source) -> bool:
     except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError, struct.error, IndexError, ValueError):
         pass
     return False
+
+
+def is_speech_engine(source) -> bool:
+    """True when the app offers a voice to other apps. source: an APK or a bundle of APKs, a path."""
+    try:
+        with zipfile.ZipFile(source) as z:
+            if "AndroidManifest.xml" in z.namelist():
+                return read_apk(source).speech_engine
+            for name in z.namelist():
+                if name.lower().endswith(".apk") and "config." not in name:
+                    with z.open(name) as inside, tempfile.TemporaryFile() as copy:
+                        while block := inside.read(1 << 20):
+                            copy.write(block)
+                        if read_apk(copy).speech_engine:
+                            return True
+    except (NotAnApk, zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError):
+        pass
+    return False
+
+
+def speaks(source) -> bool:
+    """A screen reader or a speech engine."""
+    return is_speech_engine(source) or is_screen_reader(source)

@@ -9,6 +9,7 @@ DEFAULTS = {
     "focus_output": False,      # move to the output box when a command ends
     "tools_folder": "",         # platform tools folder chosen by the user
     "asked_install": False,
+    "from_play": True,          # apps from files appear installed from Google Play; screen readers and speech engines always do
     "device_type": 0,
     "connection": 0,
     "device_reader": 0,         # the screen reader on the device, for the setup steps

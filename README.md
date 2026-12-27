@@ -136,7 +136,7 @@ The record is on the PC that made the change. If you use two PCs, take back on e
 ## Screen reader access
 
 This page asks the device which apps are accessibility services, puts screen readers first, and shows what each one may do. Because it asks the device, it works with every Android screen reader, also with new ones. Names it knows already: <!-- readers: start -->
-AudioRealm Reader, Ferda Screen Reader, Jieshuo (Commentary), Karsa, Nvdroid, Ramtalk, SandFly, SReader, TalkBack, TalkBack (open source build), TalkBack (Samsung), Voice Assistant (Samsung), VoiceUnder
+AudioRealm Reader, Backtalk, Backtalk (Aaron), Dianming, Ferda Screen Reader, Jieshuo (Commentary), Karsa, Nvdroid, Prudence, Ramtalk, SandFly, SReader, TalkBack, TalkBack (open source build), TalkBack (Samsung), Voice Assistant (Samsung), VoiceUnder
 <!-- readers: end -->
 
 **Turn on everything** gives the chosen app all of the access below that the app asks for, and then every other permission it asks for that a PC may grant. **Turn on everything for all screen readers** does this for each one on the device. You can also turn single items on and off.
@@ -392,6 +392,8 @@ The Help window (F1) has the same list.
 - **F8** or **Ctrl+Shift+N**: Set up a new screen reader or speech engine on the device.
 - **F7** or **Ctrl+Shift+A**: Full access for the screen reader and speech engine, without root or Shizuku.
 - **Ctrl+Shift+Z**: Take back all changes that this program made on the device.
+- **Ctrl+Shift+P**: Go to the page Appear installed from Google Play.
+- **Ctrl+Shift+D**: When you are finished: turn USB debugging and Developer options off on the device.
 - **F6** or **Ctrl+O**: Go to the command output, and back again.
 - **F2** or **Ctrl+I**: Say which device is connected and what is running.
 - **Ctrl+D**: Go to the device list.
@@ -399,7 +401,7 @@ The Help window (F1) has the same list.
 - **Ctrl+S**: Save the command output as a file.
 - **Ctrl+L**: Empty the command output.
 - **Delete** or **Backspace**: Take the selected app off the list, in the list on the Sideload apps page.
-- **Space**: Mark the selected app, or take the mark away, in the list on the Uninstall apps page.
+- **Space**: Mark the selected app, or take the mark away, in the lists on the pages Uninstall apps and Appear installed from Google Play.
 - **F1** or **Ctrl+H**: Show help with these keys.
 - **Alt+F4** or **Ctrl+Q**: Close the program.
 <!-- keys: end -->

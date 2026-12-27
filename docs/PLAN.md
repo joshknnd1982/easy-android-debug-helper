@@ -101,6 +101,20 @@ A Windows program, written in Python with wxPython, that puts `adb` and related 
 - Put speech rate, pitch and volume back to normal: `normal_speech` in `eadh/rescue.py`.
 - Clear caches and repair speech and sound settings: `eadh/repair.py`.
 
+### Added by the owner for version 1.3.0: what a web installer can do, for every sideloaded app
+
+The owner showed a web page that installs one screen reader from the browser, https://sandfly.dev/install. Its page and its script were studied. What it does over adb, and where this program has it:
+
+- **Appear installed from Google Play.** The page installs with Google Play named as the source, and installs an app that is already there once more from its own files on the device. Here: `eadh/origin.py`, for every app. Screen readers and speech engines always get this, whichever command of the program installs them, and also with F7 and F8. A check box on the Sideload apps page is for all other apps. A page of its own is for apps that are on the device already.
+- **Remove a newer installed version first**, and turn on again what was on. Here: `eadh/swap.py`, for every app, also when the installed one is signed with another key. It is asked after the installation, by name. The old app is copied first, and comes back when the new one does not go in.
+- **Permissions that a PC can give.** Already here, for every screen reader (F7, F8).
+- **Turn on the screen reader and turn off others.** Already here (F8).
+- **The volume key shortcut**: leave it, the screen reader, or the app Shortcut Menu. Here: a choice in the F8 window. Android's question at the first use is answered beforehand.
+- **Turn off USB debugging and Developer options when finished.** Here: `eadh/finish.py`, Ctrl+Shift+D.
+- **Download the newest version.** Here: `eadh/downloads.py`, for the screen reader SandFly, Shortcut Menu and the speech engine eSpeak NG, from their makers.
+- Check: tests for each with the simulated phone, also with a pulled cable, a refusal, a device without Google Play and an app that does not go in.
+- Everything that can be taken back is in the record of changes. What cannot is said before it happens.
+
 ### r7: any kind of device
 
 - Detect phone, tablet, TV, set-top box, watch, car, headset and emulator.

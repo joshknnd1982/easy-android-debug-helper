@@ -4,6 +4,7 @@ import shlex
 import struct
 import zipfile
 
+from eadh import apkinfo
 from eadh.adb import Adb, Device, Result
 
 PERM = "android.permission."
@@ -25,12 +26,14 @@ class FakePhone:
             "io.github.aaron_gh.sandfly": dict(system=False, a11y=".SandflyService", listener=".Listener", requested={
                 PERM + x for x in ("DUMP", "MANAGE_ONGOING_CALLS", "WRITE_SECURE_SETTINGS", "READ_CONTACTS", "SYSTEM_ALERT_WINDOW", "INTERNET", "INJECT_EVENTS", "BODY_SENSORS")}),
             "com.example.game": dict(system=False),
+            "com.android.vending": dict(system=True),
         }
         self.ops, self.uid_ops, self.volumes = {}, {}, {3: [9, 15], 10: [0, 15]}
         self.quiet, self.old = set(), False      # who may change Do Not Disturb; an Android before 12
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.view, self.after_input, self.notes, self.battery = "", None, "", (80, True)      # the screen's text, what a tap does, the notifications, percent and charging
         self.old, self.slow, self.caches = False, False, 300
+        self.pushed, self.forgets, self.no_store = [], False, False                                               # files copied to it; whether it drops the name of the store
         self.roles, self.web, self.owner = {}, "com.google.android.webview", ""
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
@@ -55,6 +58,34 @@ class FakePhone:
             return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"
         if text.startswith("timeout "):                         # toybox: 124 when the time is over, 127 where there is no such tool
             return (127, "/system/bin/sh: timeout: not found\n") if self.old else (124, "") if self.slow else self.shell(text.split(" ", 2)[2])
+        m = re.search(r"; m=;.*?; eadh_source (.*?)(?: && \{ (.*); \})?$", text, re.S)
+        if m:                                   # an app is installed over itself, see origin.py. tests/test_origin.py runs the script itself
+            package, *options = shlex.split(m.group(1).replace("$m", ""))
+            p = self.packages[package]
+            if p.get("stubborn"):
+                return 1, "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n"
+            self.install(package, options)
+            return 0, "Success: streamed 1000 bytes\nSuccess\n" + (self.shell(m.group(2))[1] if m.group(2) else "")
+        m = re.search(r"; eadh_swap (\S+) ('.*?'|\S+) ?(.*?); r=\$\?; (.*)\[ \$r = 0 \]$", text, re.S)
+        if m:                                   # the installed app is replaced, see swap.py
+            package, was, options, after = m.groups()
+            p = self.packages[package]
+            if p.get("stubborn"):
+                return 1, "Failure [DELETE_FAILED_INTERNAL_ERROR]\n"
+            p.pop("granted", None)
+            self.ops = {k: v for k, v in self.ops.items() if k[0] != package}
+            for key in ("enabled_accessibility_services", "accessibility_shortcut_target_service"):
+                self.secure[key] = ":".join(s for s in self.secure.get(key, "").split(":") if not s.startswith(package + "/"))
+            new = apkinfo.read_apk(self.pushed[-1])
+            good = "bad" not in self.pushed[-1]
+            if good:
+                p.update(newer=False, other_key=False, version=new.version_name, **p.pop("becomes", {}))
+            if p.get("lost"):
+                del self.packages[package]
+                return 1, "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\neadh: the old app is not back\n"
+            self.install(package, shlex.split(options.replace("$m", "")) if good else shlex.split(was)[0].split())
+            self.shell(after.strip().rstrip(";"))
+            return (0, "Success: streamed 1000 bytes\nSuccess\n") if good else (1, "Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES]\neadh: the old app is back\n")
         if text.startswith("for p in ") and "overlay lookup" in text:
             return 0, "".join(f"@ {p} {self.packages[p]['label']}\n" for p in text[9:].split(";")[0].split() if self.packages.get(p, {}).get("label"))
         m = re.match(r'for o in (.*?); do echo "@ \$o"; appops get (\S+) \$o 2>&1; done$', text)
@@ -71,6 +102,11 @@ class FakePhone:
             code, more = self.one(part.strip())
             out += more
         return code, out
+
+    def install(self, package, options):
+        """Android keeps the name of the store only while that store is on the device."""
+        store = options[options.index("-i") + 1] if "-i" in options else None
+        self.packages.setdefault(package, dict(system=False))["installer"] = store if store in self.packages and not self.forgets else None
 
     def one(self, text):
         a = shlex.split(text)
@@ -112,6 +148,10 @@ class FakePhone:
             return 0, f"{len(found.splitlines())} services found:\n{found}\n" if found else "No services found\n"
         if a[:4] == ["pm", "list", "packages", "--uid"]:
             return 0, "".join(f"package:{n} uid:{a[4]}\n" for n in self.packages if self.uid(n) == a[4])
+        if a[:3] == ["pm", "list", "packages"] and "-i" in a:
+            words = [w for w in a[3:] if not w.startswith("-")]
+            return 0, "".join(f"package:{n}  installer={p.get('installer') or 'null'}\n" for n, p in self.packages.items()
+                              if p.get("state", "ready") != "removed" and all(w in n for w in words) and not ("-3" in a and p["system"]))
         if a[:3] == ["pm", "list", "packages"]:
             flags = [w for w in a[3:] if w.startswith("-") and w != "--user"]
             def fits(n, p):
@@ -316,8 +356,22 @@ class FakeAdb(Adb):
         elif args[0].startswith("install"):
             files = [a for a in args if a.lower().endswith(".apk")]
             phone.installed_files.append((args[0], files))
-            bad = any("bad" in f for f in files)
-            code, out = (1, "Performing Streamed Install\nadb.exe: failed to install bad.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n") if bad else (0, "Performing Streamed Install\nSuccess\n")
+            options = [a for a in args[1:] if a not in files]
+            package = apkinfo.read_apk(files[0]).package if files and zipfile.is_zipfile(files[0]) else ""
+            there = phone.packages.get(package, {})
+            if "--package-source" in options and int(phone.props["ro.build.version.sdk"]) < 35 or "-i" in options and phone.no_store:
+                code, out = 1, "adb.exe: failed to install: java.lang.IllegalArgumentException: Unknown option --package-source\n"
+            elif any("bad" in f for f in files) or there.get("other_key"):
+                code, out = 1, "Performing Streamed Install\nadb.exe: failed to install bad.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n"
+            elif there.get("newer"):
+                code, out = 1, "Performing Streamed Install\nadb.exe: failed to install a.apk: Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]\n"
+            else:
+                code, out = 0, "Performing Streamed Install\nSuccess\n"
+                if package:
+                    phone.install(package, options)
+        elif args[0] == "push":
+            phone.pushed.append(args[1])
+            code, out = 0, f"{args[1]}: 1 file pushed, 0 skipped.\n"
         elif args[0] == "connect":
             code, out = (1, f"cannot connect to {args[1]}: No connection could be made because the target machine actively refused it. (10061)\n") if args[1].endswith(":1") else (0, f"connected to {args[1]}\n")
         elif args[0] == "pair":
@@ -331,7 +385,7 @@ class FakeAdb(Adb):
 
 # ----- small app files ---------------------------------------------------------------------------------------------
 
-def manifest(package, version=1, name="1.0", split="", permissions=()):
+def manifest(package, version=1, name="1.0", split="", permissions=(), engine=False):
     """A binary AndroidManifest.xml like the ones in real app files."""
     def build(tag, ns):
         top = [(ns, "versionCode", version), (ns, "versionName", name), (-1, "package", package)]
@@ -340,6 +394,8 @@ def manifest(package, version=1, name="1.0", split="", permissions=()):
         yield tag(0x0102, "manifest", top)
         for p in permissions:
             yield tag(0x0102, "uses-permission", [(ns, "name", p)]) + tag(0x0103, "uses-permission")
+        if engine:                              # a service that offers a voice to other apps
+            yield tag(0x0102, "service", [(ns, "name", ".Voice")]) + tag(0x0102, "action", [(ns, "name", "android.intent.action.TTS_SERVICE")]) + tag(0x0103, "action") + tag(0x0103, "service")
         yield tag(0x0103, "manifest")
     return binary_xml(build)
 

@@ -49,7 +49,7 @@ PAGES = [
         C("List device features", "pm list features", "Hardware and software features the device says it has."),
         C("Check for one feature", "pm has-feature {feature}", "", T("feature", "Feature name", "android.software.leanback")),
         C("List shared libraries", "pm list libraries -v"),
-        C("Change who installed an app", "pm set-installer {package} {installer}", "", PKG(), PKG("installer", "Installer package name")),
+        C("Change who installed an app", "pm set-installer {package} {installer}", "Android refuses this when the store is signed by somebody else, for example Google. The page Appear installed from Google Play has a way that works.", PKG(), PKG("installer", "Installer package name")),
         C("Show or set where new apps go", "pm {what}", "", CH("what", "Choice", [("get-install-location", "show the setting"), ("set-install-location 0", "let Android decide"),
           ("set-install-location 1", "internal storage"), ("set-install-location 2", "external storage")])),
         C("Move an app to other storage", "pm move-package {package} {volume}", "", PKG(), T("volume", "internal, or the volume ID", "internal")),

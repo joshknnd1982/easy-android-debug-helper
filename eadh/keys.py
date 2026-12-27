@@ -25,6 +25,8 @@ KEYS = [
     Key("setup", ("F8", "Ctrl+Shift+N"), "Set up a new screen reader or speech engine on the device"),
     Key("full", ("F7", "Ctrl+Shift+A"), "Full access for the screen reader and speech engine, without root or Shizuku"),
     Key("take_back", ("Ctrl+Shift+Z",), "Take back all changes that this program made on the device"),
+    Key("from_play", ("Ctrl+Shift+P",), "Go to the page Appear installed from Google Play"),
+    Key("finish", ("Ctrl+Shift+D",), "When you are finished: turn USB debugging and Developer options off on the device"),
     Key("output", ("F6", "Ctrl+O"), "Go to the command output, and back again"),
     Key("status", ("F2", "Ctrl+I"), "Say which device is connected and what is running"),
     Key("devices", ("Ctrl+D",), "Go to the device list"),
@@ -32,7 +34,7 @@ KEYS = [
     Key("save_output", ("Ctrl+S",), "Save the command output as a file"),
     Key("clear_output", ("Ctrl+L",), "Empty the command output"),
     Key("remove", ("Delete", "Backspace"), "Take the selected app off the list", "in the list on the Sideload apps page"),
-    Key("mark", ("Space",), "Mark the selected app, or take the mark away", "in the list on the Uninstall apps page"),
+    Key("mark", ("Space",), "Mark the selected app, or take the mark away", "in the lists on the pages Uninstall apps and Appear installed from Google Play"),
     Key("help", ("F1", "Ctrl+H"), "Show help with these keys"),
     Key("close", ("Alt+F4", "Ctrl+Q"), "Close the program"),
 ]

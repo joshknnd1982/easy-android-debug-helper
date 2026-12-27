@@ -22,7 +22,12 @@ KNOWN_READERS = {
     "com.audiorealm.reader": "AudioRealm Reader",
     "com.ferda.md": "Ferda Screen Reader",
     "org.talkingeye.nvda": "Nvdroid",
+    "fyi.quin.backtalk": "Backtalk",
+    "io.github.aaron_gh.backtalk": "Backtalk (Aaron)",
+    "com.prudence.reader": "Prudence",
+    "com.dianming.phoneapp": "Dianming",
 }
+SHORTCUT_MENU = "io.github.aaron_gh.shortcutmenu"       # no screen reader: a menu of accessibility functions for the volume keys
 SHIZUKU = "moe.shizuku.privileged.api"
 SHIZUKU_PERMISSION = "moe.shizuku.manager.permission.API_V23"
 
@@ -196,7 +201,7 @@ def is_reader(component: str) -> bool:
 
 def reader_name(component: str) -> str:
     package = component.split("/")[0]
-    return KNOWN_READERS.get(package, package)
+    return "Shortcut Menu" if package == SHORTCUT_MENU else KNOWN_READERS.get(package, package)
 
 
 def requested_permissions(dump: str) -> set:
@@ -329,7 +334,8 @@ class Reader:
             if not on:
                 return ["settings delete secure accessibility_shortcut_target_service"]
             return [f"settings put secure accessibility_shortcut_target_service {sh_quote(self.services[0])}",
-                    "settings put secure accessibility_shortcut_on_lock_screen 1"]
+                    "settings put secure accessibility_shortcut_on_lock_screen 1",
+                    "settings put secure accessibility_shortcut_dialog_shown 1"]         # else the first use only asks a question, which a silent device cannot read out
         if power.kind == "listener":
             verb = "allow_listener" if on else "disallow_listener"
             return [f"cmd notification {verb} {sh_quote(c)}" for c in self.listeners]
@@ -383,9 +389,10 @@ class Reader:
             return True, text
         return False, "Android did not accept the change of accessibility services. What you can do: restart the device and try again. On the phone itself, Settings, Accessibility has the same switch."
 
-    def turn_on_everything(self, report=None, stop=None, switch=True, only=None) -> list:
+    def turn_on_everything(self, report=None, stop=None, switch=True, only=None, skip=()) -> list:
         """Every power this app can accept, then every other permission it asks for that a PC may grant.
         switch=False leaves the choice of the running screen reader and of the volume key shortcut alone.
+        skip: keys of powers that the person wants to stay as they are.
         only: for an app that is no screen reader. It gets what it asks for itself, and of all the rest only these powers."""
         results, covered = [], set()
         shizuku = "package:" in self.sh(f"pm path {SHIZUKU}").out
@@ -394,7 +401,7 @@ class Reader:
             if stop and stop.is_set():
                 return results
             covered.update((*power.perms, power.needs))
-            if self.possible(power) or (not switch and power.kind in ("service", "shortcut")):
+            if self.possible(power) or power.key in skip or (not switch and power.kind in ("service", "shortcut")):
                 continue
             if power.key == "shizuku" and not shizuku:                      # nothing is missing without it
                 continue

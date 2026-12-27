@@ -6,7 +6,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, keys, log, newreader, paths, repair, rescue, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, finish, keys, log, newreader, origin, paths, repair, rescue, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
@@ -70,6 +70,7 @@ class MainWindow(wx.Dialog):
     def build(self):
         from .checkup_page import CheckupPage
         from .notices_page import NoticesPage
+        from .origin_page import OriginPage
         from .pages import AnyPage, ChangesPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
         from .removal_page import RemovalPage
         from .screen_page import ScreenPage
@@ -79,7 +80,7 @@ class MainWindow(wx.Dialog):
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
-        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage)]
+        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage, OriginPage)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
         self.any_page = self.pages[-1]
@@ -326,9 +327,8 @@ class MainWindow(wx.Dialog):
 
     def offer_new(self, steps):
         """After one of adb's own install commands: ask which screen reader and speech engine to use, as after sideloading."""
-        files = [a for tool, args in steps if tool == "adb" and args and args[0] in ("install", "install-multiple", "install-multi-package") for a in args[1:] if a.lower().endswith(".apk")]
         new = {}
-        for file in files:
+        for _args, file in self.app_files(steps):
             try:
                 new.setdefault(apkinfo.read_apk(file).package, []).append(file)
             except (apkinfo.NotAnApk, OSError, ValueError):
@@ -353,7 +353,26 @@ class MainWindow(wx.Dialog):
             outs.append(result.out)
             if not result.ok and not failed and not job.stop.is_set():
                 failed = result
+        if not failed and not job.stop.is_set():
+            self.mark_installed(job, steps)
         return self.words_for(failed or Result(0, "".join(outs)), bool(failed))
+
+    @staticmethod
+    def app_files(steps):
+        """(arguments, app file) for each of adb's own install commands."""
+        return [(args, a) for tool, args in steps if tool == "adb" and args and args[0] in ("install", "install-multiple", "install-multi-package") for a in args[1:] if a.lower().endswith(".apk")]
+
+    def mark_installed(self, job, steps):
+        """A screen reader or speech engine appears installed from Google Play, whichever command installed it."""
+        done = set()
+        for args, file in self.app_files(steps):
+            try:
+                package = apkinfo.read_apk(file).package
+                if package and package not in done and "-i" not in args and (origin.is_speech(package) or apkinfo.speaks(file)):
+                    done.add(package)
+                    job.report(origin.set_source(job.sh, package, origin.PLAY)[1])
+            except (apkinfo.NotAnApk, OSError, ValueError):
+                log.info("an installed file could not be read again")
 
     def show_progress(self, job, text):
         """What a command writes while it runs. When it waits for a device, that is said at once, with what can be done."""
@@ -678,13 +697,15 @@ class MainWindow(wx.Dialog):
         def work():
             found = newreader.look(lambda c: self.adb.shell(c, serial))
             found["known"] |= {p for p, files in (new or {}).items() if p in found["readers"] and any(apkinfo.is_screen_reader(f) for f in files)}
-            found["new"] = {p for p in new or {} if p in found["engines"] or p in found["known"]}
+            found["new"] = {p for p in new or {} if p in found["engines"] or p in found["known"] or (p == screenreader.SHORTCUT_MENU and p in found["readers"])}
             return found
         self.background(work, show)
 
     def ask_setup(self, found, new):
-        """Returns (reader, engine, open its app) or None."""
+        """Returns (reader, engine, open its app, what the volume keys start) or None."""
         keep = "Keep the present one"
+        menus = [p for p in found["readers"] if p == screenreader.SHORTCUT_MENU]
+        found = {**found, "readers": [p for p in found["readers"] if p not in menus]}
         fresh = new & found["known"]
         readers = sorted(found["readers"], key=lambda p: p not in fresh)
         engines = sorted(found["engines"], key=lambda p: p not in new)
@@ -695,26 +716,27 @@ class MainWindow(wx.Dialog):
         several, news = len(fresh) > 1 or len(new & set(engines)) > 1, " and ".join(count(len(fresh), "screen reader") + count(len(new & set(engines)), "speech engine"))
         if several:
             self.say(f"{news} are on the device. Choose which screen reader and which speech engine you want to use together.")
-        with w.Dialog(self, "Which screen reader and speech engine do you want to use together?" if several else "Set up a screen reader and speech engine", (620, 330)) as d:
+        with w.Dialog(self, "Which screen reader and speech engine do you want to use together?" if several else "Set up a screen reader and speech engine", (620, 380)) as d:
             w.reading_box(d, d.box, "What happens", 90, 1, (f"{news} are on the device. Choose one of each. The others stay on the device, and with F8 you can choose again at any time.\n" if several else "") + "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
-                          "so you do not have to allow anything on the device. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
+                          "so you do not have to allow anything on the device. Both appear installed from Google Play when they name no store, so that banking apps and others do not object. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
             reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in fresh else 0)
             engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, [found["engine"]]), 1 if engines and engines[0] in new else 0)
+            volume = w.choice(d, d.box, "Holding both volume keys starts", ["The new screen reader, if you choose one above", "The same as now"] + [screenreader.reader_name(p) for p in menus], 2 if new & set(menus) else 0)
             app = w.check(d, d.box, "Open the new screen reader's app when finished", True)
             d.finish(first=reader)
             d.FindWindow(wx.ID_OK).SetLabel("Set up now")
             if d.ShowModal() != wx.ID_OK:
                 return None
-            r, e = reader.GetSelection(), engine.GetSelection()
-            return (readers[r - 1] if r else "", engines[e - 1] if e else "", app.GetValue())
+            r, e, v = reader.GetSelection(), engine.GetSelection(), volume.GetSelection()
+            return readers[r - 1] if r else "", engines[e - 1] if e else "", app.GetValue(), ["", newreader.KEEP, *menus][v]
 
-    def start_setup(self, serial, reader, engine, open_app, full=False, hidden=False):
-        if not reader and not engine:
+    def start_setup(self, serial, reader, engine, open_app, shortcut="", full=False, hidden=False):
+        if not reader and not engine and shortcut in ("", newreader.KEEP):
             self.say("Nothing was changed")
             return
 
         def work(job):
-            job.result = newreader.set_up(job.sh, reader, engine, open_app, job.report, job.stop, full, hidden)
+            job.result = newreader.set_up(job.sh, reader, engine, open_app, job.report, job.stop, full, hidden, shortcut)
             return job.result.ok, job.result.summary
 
         def done(ok):
@@ -753,7 +775,7 @@ class MainWindow(wx.Dialog):
             answer = self.ask_full(found)
             if answer:
                 reader, engine, hidden = answer
-                self.start_setup(serial, reader, engine, False, True, hidden)
+                self.start_setup(serial, reader, engine, False, "", True, hidden)
         self.say("Looking for screen readers and speech engines")
         self.background(lambda: newreader.look(lambda c: self.adb.shell(c, serial)), show)
 
@@ -768,6 +790,7 @@ class MainWindow(wx.Dialog):
         with w.Dialog(self, "Full access without root or Shizuku", (640, 420)) as d:
             text = w.reading_box(d, d.box, "What happens", 150, 1, "The screen reader and the speech engine that you choose get every permission and switch that they ask for and that Android accepts from a PC. "
                           "The phone does not have to be rooted, and the Shizuku app is not needed. The access stays after a restart.\n"
+                          "Both also appear installed from Google Play when they name no store, so that banking apps and others do not object.\n"
                           "With it an app can read your screen, messages, notifications, contacts and calls. Choose only apps that you trust.\n"
                           "You can take all of it back on this PC with Ctrl+Shift+Z.\n"
                           "Two limits: Android keeps a few rights for its own apps, also when Shizuku runs. And a feature that an app's maker wrote only for Shizuku still needs Shizuku.")
@@ -854,6 +877,22 @@ class MainWindow(wx.Dialog):
         if self.start_job("Taking back changes", work, done):
             job = self.job
 
+    def finish(self):
+        """Turn debugging off. This cannot be taken back over adb, because there is no connection afterwards."""
+        if self.job:
+            self.say(f"{self.job.title} is still running. Press Escape to stop it.")
+            return
+        if not self.ready() or not self.ask(finish.QUESTION):
+            return
+        device_, adb = self.device, self.adb
+
+        def work(job):
+            return finish.turn_off(job.raw, lambda: [d for d in adb.devices() if d.serial == job.serial and d.ready], device_.wireless, job.stop)
+        self.start_job("Turning debugging off", work, lambda ok: self.wake.set())
+
+    def go_to_origin(self):
+        self.show_page(next(i for i, p in enumerate(self.pages) if p.title == "Appear installed from Google Play"))
+
     def ask_still_speaks(self):
         """Only a person can hear it. No brings speech back at once."""
         if not self.closing and not self.job and not self.ask("Does the device still speak?\n\nYes: everything is well. No: speech rescue starts now and brings speech back."):
@@ -932,7 +971,7 @@ class MainWindow(wx.Dialog):
                 self.show_page(self.book.GetSelection() + (-1 if back else 1))
                 return
             if shift:
-                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech, ord("F"): self.repair}.get(code)
+                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech, ord("F"): self.repair, ord("P"): self.go_to_origin, ord("D"): self.finish}.get(code)
             elif ord("0") <= code <= ord("9"):
                 self.show_page((code - ord("1")) % 10)
                 return

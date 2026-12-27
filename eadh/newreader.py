@@ -16,6 +16,7 @@ from .screenreader import POWERS, Reader, reader_name
 STAY_AWAKE = ("battery", "background", "exempt", "keep")
 ENGINE_POWERS = (*STAY_AWAKE, "data", "bgstart", "audiofocus", "audiocontrol", "op:AUDIO_ACCESSIBILITY_VOLUME")      # with full access; an engine has no use for the screen
 HIDDEN_POLICY = "hidden_api_policy"      # 1: Android only notes in its log that an app uses a hidden function
+KEEP = "keep"                    # leave the volume key shortcut as it is
 WAIT = 1.0                      # seconds between two looks; the tests make it shorter
 
 
@@ -85,24 +86,32 @@ def back(sh, before: list, undo: dict) -> None:
     rescue.put_shortcut_back(sh, undo)
 
 
-def _clean(sh, app, services=()) -> str:
-    """Delete an app's data and give it the same access again. Returns "" or the reason why it did not work.
-    services are turned on again in the same device command, so a pulled cable cannot leave the device silent."""
-    package = app.package
-    granted, ops, others = set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
-    clear = f"pm clear {sh_quote(package)}"
-    r = sh(f"trap '' HUP; {clear}; {rescue.restart_command(services)}" if services else clear)
-    if looks_failed(r.code, r.out) or "Success" not in r.out:
-        return r.why
+def access(app) -> tuple:
+    """What an app may do now, to give it back after its data was deleted or the app was replaced."""
+    return set(app.granted), dict(app.ops), {p.key for p in POWERS if p.kind in ("battery", "listener", "dnd", "data") and app.state(p)}
+
+
+def give_back(sh, app, kept: tuple) -> None:
+    granted, ops, others = kept
     app.refresh()
     for permission in sorted(granted - app.granted):
-        sh(f"pm grant {sh_quote(package)} {permission}")
+        sh(f"pm grant {sh_quote(app.package)} {permission}")
     for op, mode in ops.items():
         if mode != "default" and app.ops.get(op) != mode:
-            sh(f"appops set {sh_quote(package)} {op} {mode}")
+            sh(f"appops set {sh_quote(app.package)} {op} {mode}")
     for power in POWERS:
         if power.key in others and not app.state(power):
             app.change(power, True)
+
+
+def _clean(sh, app, services=()) -> str:
+    """Delete an app's data and give it the same access again. Returns "" or the reason why it did not work.
+    services are turned on again in the same device command, so a pulled cable cannot leave the device silent."""
+    kept, clear = access(app), f"pm clear {sh_quote(app.package)}"
+    r = sh(f"trap '' HUP; {clear}; {rescue.restart_command(services)}" if services else clear)
+    if looks_failed(r.code, r.out) or "Success" not in r.out:
+        return r.why
+    give_back(sh, app, kept)
     return ""
 
 
@@ -143,10 +152,23 @@ def fresh_reader(sh, package: str, report=None) -> tuple:
     return False, f"The settings were reset, but {name} did not start again. {why_not(sh, component)} You can also press F9."
 
 
-def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None, full: bool = False, hidden: bool = False) -> Outcome:
+def _volume_keys(sh, package: str) -> str:
+    """Let the volume keys start another accessibility app, for example Shortcut Menu. Returns a sentence."""
+    app, power = Reader(sh, package), next(p for p in POWERS if p.kind == "shortcut")
+    if not app.refresh() or not app.services:
+        return f"The volume keys were not changed, because {reader_name(package)} is not on the device or has no accessibility service. What you can do: install it on the Sideload apps page first."
+    if package == screenreader.SHORTCUT_MENU:
+        app.change(next(p for p in POWERS if p.key == "WRITE_SECURE_SETTINGS"), True)       # it turns the other services on and off itself
+    ok, words = app.change(power, True)
+    return f"Holding both volume keys starts {reader_name(package)}." if ok else words
+
+
+def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, report=None, stop=None, full: bool = False, hidden: bool = False, shortcut: str = "") -> Outcome:
     """reader and engine are package names; an empty name leaves that part as it is.
     full: also give a speech engine everything it asks for, and let a screen reader that is on already start again with its
-    new access. hidden: let all apps use Android's hidden functions. Nothing here needs root or Shizuku."""
+    new access. hidden: let all apps use Android's hidden functions. Nothing here needs root or Shizuku.
+    shortcut: what holding both volume keys starts. Empty: the new screen reader. KEEP: as it is. Otherwise the package of another app."""
+    from . import origin
     result = Outcome()
     tell = report or (lambda text: None)
     result.undo = rescue.read_settings(sh, rescue.SETTINGS + rescue.SHORTCUT)
@@ -164,6 +186,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         if not app.refresh():
             result.summary = f"{name} is not installed on the device. What you can do: install it on the Sideload apps page first."
             return result
+        origin.mark_speech(sh, engine, tell)
         if full and engine != reader:
             tell(name)
             given = app.turn_on_everything(tell, stop, False, ENGINE_POWERS)
@@ -195,7 +218,9 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
         running = any(s in app.services and not screenreader.is_helper(s) for s in app.enabled)
         result.changed_speech = result.changed_speech or not running
         tell(reader_name(reader))
-        results = app.turn_on_everything(tell, stop, True)
+        if not origin.mark_speech(sh, reader, tell):
+            app.refresh()
+        results = app.turn_on_everything(tell, stop, True, skip=("shortcut",) if shortcut else ())
         component = next((s for s in screenreader.enabled_services(sh) if s in app.services and not screenreader.is_helper(s)), app.services[0])
         if stop and stop.is_set():
             back(sh, before, result.undo)
@@ -228,6 +253,9 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     elif engine and before:
         rescue.restart_services(sh, before)     # the running screen reader takes the new voice
         words.append("The screen reader was restarted, so that it uses the new voice.")
+    if shortcut and shortcut != KEEP:
+        words.append(_volume_keys(sh, shortcut))
+        tell(words[-1])
     sh("input keyevent KEYCODE_WAKEUP")
     sh("cmd notification post -t 'Speech test' eadh_speech 'If you can hear this, your new speech is working.'")
     result.ok, result.summary = True, " ".join(words)

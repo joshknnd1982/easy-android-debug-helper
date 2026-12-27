@@ -141,8 +141,8 @@ def test_the_named_commands_pages_and_buttons_exist():
     for _p, what, do in errors.KNOWN:
         for name in re.findall(r"\[([^\]]+)\]", what + do):
             assert name in titles, name
-    from eadh.ui import checkup_page, notices_page, pages, removal_page, screen_page
-    known = {p.title for p in catalog.PAGES} | {k.title for m in (pages, screen_page, notices_page, checkup_page, removal_page) for k in vars(m).values() if isinstance(k, type) and getattr(k, "title", "")}
+    from eadh.ui import checkup_page, notices_page, origin_page, pages, removal_page, screen_page
+    known = {p.title for p in catalog.PAGES} | {k.title for m in (pages, screen_page, notices_page, checkup_page, removal_page, origin_page) for k in vars(m).values() if isinstance(k, type) and getattr(k, "title", "")}
     for text in every_text():
         for name in re.findall(r"\b(?:the|the page) ((?:[A-Z][\w-]*)(?: [\w-]+){0,6}?) page\b", text):
             assert name in known, (name, text)
