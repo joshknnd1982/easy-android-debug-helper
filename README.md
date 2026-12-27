@@ -17,7 +17,7 @@ It does twelve things that are hard to do any other way:
 9. **It explains every error in plain English and says what you can do.** That goes for adb, fastboot, commands on the device, and Windows itself.
 10. **It uninstalls apps, also bloatware that came with the device**, and keeps you from removing what the device or your speech needs. Built-in apps can be put back.
 11. **It lets you choose which screen reader and speech engine to use together** when you installed several.
-12. **It makes apps from files appear installed from Google Play**, so that banking apps and others do not object to them. Screen readers and speech engines get this by themselves.
+12. **It makes apps from files appear installed from Google Play**, for banking apps and others that ask which store an app came from. Screen readers and speech engines get this by themselves.
 
 It also puts more than 500 adb, shell and fastboot commands on pages, by subject. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 

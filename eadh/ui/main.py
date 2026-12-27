@@ -718,7 +718,7 @@ class MainWindow(wx.Dialog):
             self.say(f"{news} are on the device. Choose which screen reader and which speech engine you want to use together.")
         with w.Dialog(self, "Which screen reader and speech engine do you want to use together?" if several else "Set up a screen reader and speech engine", (620, 380)) as d:
             w.reading_box(d, d.box, "What happens", 90, 1, (f"{news} are on the device. Choose one of each. The others stay on the device, and with F8 you can choose again at any time.\n" if several else "") + "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
-                          "so you do not have to allow anything on the device. Both appear installed from Google Play when they name no store, so that banking apps and others do not object. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
+                          "so you do not have to allow anything on the device. Both appear installed from Google Play when they name no store, for banking apps and others that ask for it. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
             reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in fresh else 0)
             engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, [found["engine"]]), 1 if engines and engines[0] in new else 0)
             volume = w.choice(d, d.box, "Holding both volume keys starts", ["The new screen reader, if you choose one above", "The same as now"] + [screenreader.reader_name(p) for p in menus], 2 if new & set(menus) else 0)
@@ -790,7 +790,7 @@ class MainWindow(wx.Dialog):
         with w.Dialog(self, "Full access without root or Shizuku", (640, 420)) as d:
             text = w.reading_box(d, d.box, "What happens", 150, 1, "The screen reader and the speech engine that you choose get every permission and switch that they ask for and that Android accepts from a PC. "
                           "The phone does not have to be rooted, and the Shizuku app is not needed. The access stays after a restart.\n"
-                          "Both also appear installed from Google Play when they name no store, so that banking apps and others do not object.\n"
+                          "Both also appear installed from Google Play when they name no store, for banking apps and others that ask for it.\n"
                           "With it an app can read your screen, messages, notifications, contacts and calls. Choose only apps that you trust.\n"
                           "You can take all of it back on this PC with Ctrl+Shift+Z.\n"
                           "Two limits: Android keeps a few rights for its own apps, also when Shizuku runs. And a feature that an app's maker wrote only for Shizuku still needs Shizuku.")
