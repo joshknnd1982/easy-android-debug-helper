@@ -210,6 +210,20 @@ def test_what_cannot_be_done_is_told(bench):
     assert not any("eadh_source" in c for c in bench.phone.log[-3:])
 
 
+def test_a_pulled_cable_is_not_taken_for_a_lost_app(bench, tmp_path):
+    bench.wear(SANDFLY, ".SandflyService")
+    bench.phone.unplug = True
+    ok, words = origin.set_source(bench.sh, SANDFLY, PLAY)
+    assert not ok and "finishes this by itself" in words and "F9" not in words and bench.source(SANDFLY) == PLAY and SANDFLY in bench.readers
+    bench.phone.state = "device"
+    bench.phone.packages[SANDFLY]["newer"] = True
+    jobs, chooser = bench.install(make_apk(tmp_path / "a.apk", SANDFLY))
+    bench.phone.unplug = True
+    ok, _said = bench.swap(jobs[0], chooser)
+    assert not ok and "finishes this by itself" in jobs[0].message and "gone" not in jobs[0].message and "F7" in jobs[0].message
+    assert SANDFLY in bench.readers and not swap.clashes(jobs[0])
+
+
 def test_all_speech_apps_at_once_with_the_speaking_one_last(bench):
     bench.wear(SANDFLY, ".SandflyService")
     apps, _play = origin.look(bench.raw)

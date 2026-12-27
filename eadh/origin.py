@@ -79,6 +79,11 @@ def command(package: str, installer, services=()) -> str:
     return text + (f" && {{ {rescue.restart_command(services)}; }}" if services else "")
 
 
+def answers(sh) -> bool:
+    """False when the connection ended. No answer must never be taken for: the app is gone."""
+    return "still here" in sh("echo still here").out
+
+
 def is_builtin(sh, package: str) -> bool:
     return package in re.findall(r"^package:([\w.]+)", sh("pm list packages -s").out, re.M)
 
@@ -97,6 +102,9 @@ def set_source(sh, package: str, installer, name: str = "") -> tuple:
     services = screenreader.enabled_services(sh)
     speaks = package in {s.split("/")[0] for s in services} or package == rescue.current_engine(sh)
     r = sh(command(package, installer, services if speaks else ()))
+    if not answers(sh):
+        return False, (f"{name}: the connection ended during the work. The device finishes this by itself, and speech comes back. {errors.DO}connect it again, press F5, "
+                       "and see on the page Appear installed from Google Play whether it worked.")
     if speaks and not _started(sh, package, services):
         return False, f"{name} did not start again. {errors.DO}press F9 to bring speech back."
     after = sources(sh, package)

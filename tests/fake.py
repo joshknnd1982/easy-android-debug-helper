@@ -33,6 +33,7 @@ class FakePhone:
         self.data, self.screen, self.kills = {"white": set(), "black": set()}, {}, 0
         self.view, self.after_input, self.notes, self.battery = "", None, "", (80, True)      # the screen's text, what a tap does, the notifications, percent and charging
         self.old, self.slow, self.caches = False, False, 300
+        self.unplug = False                     # the cable is pulled during a long command; the device goes on alone
         self.pushed, self.forgets, self.no_store = [], False, False                                               # files copied to it; whether it drops the name of the store
         self.roles, self.web, self.owner = {}, "com.google.android.webview", ""
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
@@ -53,6 +54,11 @@ class FakePhone:
         self.log.append(text)
         if self.state == "unauthorized":
             return 1, "error: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set"
+        if self.unplug and re.search(r"; eadh_(?:source|swap) ", text):
+            self.unplug = False
+            self.shell(text)
+            self.state = "unauthorized"
+            return 255, "error: closed\n"
         if text.startswith("echo maker="):
             lines = [f"{m.group(1)}={self.props.get(m.group(2), '')}" for m in re.finditer(r"echo (\w+)=\$\(getprop ([\w.]+)\)", text)]
             return 0, "\n".join(lines + ["features=" + " ".join("feature:" + f for f in self.features)]) + "\n"

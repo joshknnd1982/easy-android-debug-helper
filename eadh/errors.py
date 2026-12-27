@@ -32,6 +32,8 @@ STAGE = "Restart the device and try again. If it goes on, restart the PC too."
 KNOWN = [
     (r"clearing only the cache needs Android 13", "This Android version can only delete all data of an app, not its cache alone. So nothing was deleted.",
      "Use [Free space by trimming all caches]. It clears only caches, on all Android versions."),
+    (r"does not have same cert as (?:old|new) installer", "Android refused, because the PC is not signed by the same maker as that store.",
+     "Use the page Appear installed from Google Play, with Ctrl+Shift+P. It has a way that works."),
     # ----- a maker's lock, and rights
     (r"GRANT_RUNTIME_PERMISSIONS|REVOKE_RUNTIME_PERMISSIONS|WRITE_SECURE_SETTINGS|INJECT_EVENTS|MANAGE_APP_?OPS_MODES",
      "This phone's maker blocks this until one more switch is on.", MAKER),
@@ -48,8 +50,8 @@ KNOWN = [
     (r"INSTALL_FAILED_ALREADY_EXISTS", "The app is already installed.", "Nothing more is needed. To install it fresh, uninstall it first."),
     (r"INSTALL_FAILED_INSUFFICIENT_STORAGE|not enough space|Requested internal only, but not enough space", "There is not enough free space on the device.", FREE),
     (r"INSTALL_FAILED_UPDATE_INCOMPATIBLE|INSTALL_FAILED_SHARED_USER_INCOMPATIBLE|signatures do not match",
-     "The same app from another maker or source is installed.", "Uninstall the installed one first. That deletes its data. If it is the screen reader or speech engine you use, turn on another one before."),
-    (r"INSTALL_FAILED_VERSION_DOWNGRADE", "A newer version is installed.", "Keep the newer one. Or uninstall it first, which deletes its data, or turn on the option for older versions on the Sideload apps page."),
+     "The same app from another maker or source is installed.", "Uninstall the installed one first, which deletes its data. The Sideload apps page can do that for you: after the installation it asks whether to replace the app, and it takes care of speech."),
+    (r"INSTALL_FAILED_VERSION_DOWNGRADE", "A newer version is installed.", "Keep the newer one. Or uninstall it first, which deletes its data. The Sideload apps page can do that for you: after the installation it asks whether to replace the app, and it takes care of speech."),
     (r"INSTALL_FAILED_OLDER_SDK", "This app needs a newer Android version than the device has.", "Install a system update if there is one, or get an older version of the app."),
     (r"INSTALL_FAILED_NEWER_SDK", "This app was made for an older Android version only.", "Get a newer version of the app."),
     (r"INSTALL_FAILED_NO_MATCHING_ABIS|INSTALL_FAILED_CPU_ABI_INCOMPATIBLE|MULTI_ARCH_NOT_MATCH", "This app was made for a different kind of processor.",

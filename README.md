@@ -4,7 +4,7 @@ By Josh Kennedy. Free and open source, MIT License.
 
 Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
 
-It does eleven things that are hard to do any other way:
+It does twelve things that are hard to do any other way:
 
 1. **It gives your phone's screen reader and speech engine full access, without root and without Shizuku.** One button, or F7, turns on every permission and switch that Android accepts from a PC, for any Android screen reader and speech engine.
 2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
@@ -17,6 +17,7 @@ It does eleven things that are hard to do any other way:
 9. **It explains every error in plain English and says what you can do.** That goes for adb, fastboot, commands on the device, and Windows itself.
 10. **It uninstalls apps, also bloatware that came with the device**, and keeps you from removing what the device or your speech needs. Built-in apps can be put back.
 11. **It lets you choose which screen reader and speech engine to use together** when you installed several.
+12. **It makes apps from files appear installed from Google Play**, so that banking apps and others do not object to them. Screen readers and speech engines get this by themselves.
 
 It also puts more than 500 adb, shell and fastboot commands on pages, by subject. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 
@@ -84,11 +85,14 @@ By hand, a screen reader that did not come from a store means many steps: allow 
 1. On the Sideload apps page, add the files of the screen reader and the speech engine, and press Install all.
 2. The program notices what they are and asks which screen reader and which speech engine to use together. You can install several of each at once: the window says how many are new, and has one list for screen readers and one for speech engines. A new one is already chosen in each. Press Set up now. The others stay on the device, and F8 brings the question back at any time.
 3. It lifts the restricted settings block, gives the screen reader all the access it asks for, turns it on, turns the old one off, and makes the new speech engine the default.
+   Both appear installed from Google Play from then on, when they name no store. See [Appear installed from Google Play](#appear-installed-from-google-play).
 4. It checks that the new screen reader is really running. If Android did not start it, the old one is turned on again, its volume key shortcut is put back, and you hear the reason.
 5. It also checks that the app really is a screen reader. A password manager or automation app has an accessibility service too, but it never replaces your screen reader.
 6. It asks whether the device speaks. If you say No, your old screen reader, its volume key shortcut and your old speech engine come back. Then the program offers to open the new engine's app, because some engines need a voice to be downloaded first, and asks whether you want to choose another combination.
 
 The new app stays installed and keeps the permissions it was given, also after No or a failed setup. That does not change how your device speaks. To take them away, press Ctrl+Shift+Z, see [Take back all changes](#take-back-all-changes-and-start-over), or remove the app on the Apps page.
+
+In the same window you choose what holding both volume keys starts: the new screen reader, the same as now, or the app Shortcut Menu if it is on the device. Android normally asks a question at the first use of this shortcut, which a silent device cannot read to you. The program answers it beforehand.
 
 For apps that are already on the device, press **F8** on any page.
 
@@ -270,7 +274,37 @@ Add one file, several files, or a folder with all folders inside it, and press I
 - Files that are parts of the same app are found and installed together. For bundles, the parts for your device's processor are chosen.
 - One failure never stops the rest. Each failure gets a reason in plain words, for example that a newer version is already installed.
 - If a screen reader or speech engine is among them, the program offers to set it up afterwards. If there are several, you choose which two to use together.
-- Options: give all permissions, allow older versions, allow test versions, allow very old apps, and mark the apps as installed by the Play Store.
+- Options: give all permissions, allow older versions, allow test versions, allow very old apps, and make all apps appear installed from Google Play.
+
+**Download a screen reader or speech engine** gets the newest file from its maker's own releases on GitHub and puts it in the list: the screen reader SandFly, its development build for testers, the app Shortcut Menu, and the speech engine eSpeak NG. For a watch it takes the file for watches. The download is compared with GitHub's checksum. For eSpeak NG GitHub gives none, so only its size is checked, and you hear that.
+
+**When a newer version is on the device, or the same app from another maker**, Android refuses to install over it. After the installation the program names these apps and asks whether to replace them. Replacing deletes the data and settings of the old app, so No is the default answer. If the app can save its settings to a file, do that first. If you say Yes:
+
+1. The device makes a copy of the old app, removes it, and installs the new one. This happens in one step on the device, so a pulled cable does not stop it halfway.
+2. The new app gets the permissions and access that the old one had.
+3. If it was the screen reader or speech engine in use, it is turned on again. The device is silent for up to a minute. If it does not start, another screen reader is turned on.
+4. If the new app does not go in, the old one comes back, without its data.
+
+Apps that came with the device are not replaced this way.
+
+## Appear installed from Google Play
+
+Some apps, above all banking apps, ask Android where other apps came from. They may refuse to run beside a screen reader or speech engine that came from a file. This program can make any app appear installed from Google Play.
+
+- **Screen readers and speech engines always get this** when you install them with this program, on the Sideload apps page or with one of adb's own install commands. F7 and F8 also do it for the ones that are on the device already, unless they came from another store.
+- **All other apps** get it too, as long as the check box on the Sideload apps page is on.
+- **Apps that are on the device already**: press **Ctrl+Shift+P**. The page lists the apps that you installed, and where each one appears to come from. Press Enter on one, or mark several with Space and press the button. Another button does it for all screen readers and speech engines at once.
+
+Android does not let a PC change this for an installed app. So the app is installed once more over itself, from its own files on the device. Its data, settings and permissions stay. The program then asks Android whether it worked, and tells you if not.
+
+Good to know:
+
+- When an app updates itself, or another program updates it, that program becomes its source. Then do it again.
+- Ctrl+Shift+Z puts the former source back. So does the button As it was before.
+- A device without Google Play, such as a Fire TV, cannot do this. The app is installed all the same.
+- **It does not satisfy every app.** Android also notes that a PC started the installation, and an app that asks for that can see it. Some apps refuse all screen readers that did not come with the device. And some banking apps refuse to run while USB debugging is on.
+
+**When you are finished**, press **Ctrl+Shift+D** to turn off USB debugging, wireless debugging and Developer options on the device. Be sure first that speech on the device works well: afterwards the program cannot reach the device, also not with F9, until you turn debugging on again on the device. What you set up stays.
 
 ## Uninstall apps and bloatware
 
@@ -338,7 +372,7 @@ Tools like adb answer with short technical errors, for example `INSTALL_FAILED_U
 
 ## All pages
 
-Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device, Check-up and Uninstall apps, there is one page for each subject:
+Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device, Check-up, Uninstall apps and Appear installed from Google Play, there is one page for each subject:
 
 <!-- pages: start -->
 - **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.
@@ -416,7 +450,7 @@ The program has no voice of its own. It speaks through NVDA, JAWS, or the Window
 
 ## Privacy
 
-The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. What the Device screen and Notifications pages read, and what you type there, is never written into the log, the command output or a problem report. The log stays on your PC unless you send it yourself.
+The program sends nothing about you or your device to anyone. It uses the internet only to download Google's tools when you say yes, to download an app from GitHub when you choose one, and for the things you ask adb to do. Settings, the record of changes and a log for finding problems are kept in `%LOCALAPPDATA%\EasyAndroidDebugHelper`. The log leaves out Wi-Fi passwords, pairing codes, e-mail addresses and your Windows user name. What the Device screen and Notifications pages read, and what you type there, is never written into the log, the command output or a problem report. The log stays on your PC unless you send it yourself.
 
 ## Safety
 

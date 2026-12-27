@@ -72,6 +72,9 @@ def swap(adb, sh, serial: str, job, flags: list, chooser, report=None, stop=None
             options = chooser.options(package, wanted)[0]
             tell(f"Replacing {name}" + (". The device can be silent for a minute" if speaking else ""))
             r = sh(command(package, chooser.now.get(package), [sh_quote(o) for o in (*flags, *options)], saved, services if speaking else []))
+            if not origin.answers(sh):
+                return failed(f"The connection ended while {name} was replaced. The device finishes this by itself, and speech comes back. {errors.DO}connect it again and press F5. "
+                              "If it is a screen reader or speech engine, press F7 to give it its access again.")
             there = package in origin.sources(sh, package)
             good = there and OLD_IS_BACK not in r.out and NOTHING_LEFT not in r.out and bool(re.search(r"^Success\s*$", r.out, re.M))
             if there:

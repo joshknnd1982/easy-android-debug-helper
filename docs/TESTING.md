@@ -12,6 +12,8 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - **Tests for errors.** Real error texts, taken from the source code of adb, fastboot, Android and scrcpy, must each give a plain sentence and a workaround, without technical words and without words that need sight. On GitHub's machines the same is done with errors that Google's real adb and fastboot make there.
 - **Tests for uninstalling.** The simulated phone has bloatware, unknown apps, drivers and apps in use. Each must come to its right place, protected apps must stay even when the list on the PC is out of date, removed apps must come back, and speech must stay on. No app on the list of known apps may be an essential part.
 - **Tests for normal speech and the repair.** Wrong values must become normal and come back with undo, the screen reader keeps its access after its settings were reset, a device that refuses gives a reason, and the command for one app's cache must ask for the Android version first.
+- **Tests for the source of an app.** The commands that the device runs are run in a real shell with a pretended package manager: with apps of several files, on older Android versions, with refusals at each step, and with a new app that does not go in. Nothing may be removed when it would not work, and the old app and its speech must come back. With the simulated phone: every way to install, a device without Google Play, a device that forgets the source, the record of changes, and a screen reader that does not start after it was replaced.
+- **Tests for downloads.** A damaged file, a wrong checksum, a lost connection and a missing file must be told and leave nothing behind.
 - **Permission explanations.** Every permission has one, no two are the same, and none has technical words.
 - **Command tests.** Every command that Google's adb and fastboot name in their own help is in the program. Every command that can delete something asks first.
 - **Instruction tests.** For every device, connection and screen reader, the steps are complete, use the right gestures or remote control buttons, and hold no words that need sight.
@@ -42,7 +44,20 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - That `pm clear --cache-only` deletes all data up to Android 12, because the word is ignored there, and that later versions may never answer a PC. That `pm trim-caches` deletes caches, expired instant apps and left-over files of unfinished installations, and no personal data.
 - The list of known built-in apps was compared with a public list. It was not tried on the devices that have these apps.
 
+## Checked in Android's source code for version 1.3.0
+
+- That a PC may name the source of an app only while it installs, and that Android 14 and later leave the name out without an error when that store is not on the device.
+- That Android 15 and later also keep what kind of source an app has, that Android 14 and older refuse the option for it, and that who started the installation is noted apart.
+- That Android 14 and later refuse to put an older version over a newer one, also when a PC asks for it.
+- That the volume key shortcut asks a question at its first use, and which setting answers it.
+- That adb ends as soon as neither USB debugging nor wireless debugging is on. So the one that carries the connection is turned off last.
+- This was read in the source code of Android 8, 11, 14, 15 and the public code of March 2025. The newest code of Android 17 could not be read for this version.
+- The four downloads were found on GitHub, with their checksums.
+
 ## Not tested
+
+- Whether a certain banking app is satisfied. No bank app was tried.
+- Installing an app over itself, replacing an app and turning debugging off on a real device. The shell in the test is the one of Git for Windows, not the one of Android. The commands use only what both have.
 
 - Which built-in apps a real device lets go, and what its maker calls them. Unknown apps of the maker are protected for that reason.
 - Whether resetting a speech engine leaves it silent until its voice is downloaded again. The program warns of that.
