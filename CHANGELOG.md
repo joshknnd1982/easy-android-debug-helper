@@ -12,6 +12,8 @@ What is new in each version, newest first.
 - **New: a button for a device that is not here.** It opens Google Find Hub in your browser. How to test: press the button on the page.
 - **Fixed: the command for the device's own factory reset screen did not work.** It is on the page Restart, recovery and system updates, and is now called Open the device's own factory reset screen. How to test: run it. The device opens the erase screen, or the page System. Nothing is erased until you confirm on the device.
 
+The factory reset was tried on Google's virtual phones with Android 14 and Android 17, not on a real device.
+
 ## 1.3.1, 2026-12-28
 
 - **New: BounceBack always appears installed from Google Play.** BounceBack is an app that switches from one screen reader to another. Before, it got this only while the check box for all apps was on. Now it gets it every time you install it with this program, as screen readers and speech engines do. F7 and F8 also do it for a BounceBack that is on the device already, unless it came from another store. How to test: on the Sideload apps page turn the check box Make all apps appear installed from Google Play off, add the BounceBack file, and press Install all. Then press Ctrl+Shift+P: the line of BounceBack says Google Play.

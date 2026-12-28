@@ -29,7 +29,7 @@ It also puts more than 500 adb, shell and fastboot commands on pages, by subject
 
 ## Please read: how it was tested
 
-The author has no Android device to test with. The program was tested with a simulated phone, with Google's real adb program, and by checking its commands in Android's own source code. It has not yet been tried on a real phone, TV or watch by its author. If something does not work on your device, please open an issue. The Save problem report button writes a file that helps to find the cause.
+The author has no Android device to test with. The program was tested with a simulated phone, with Google's real adb program, and by checking its commands in Android's own source code. The factory reset was also tried on Google's virtual phones with Android 14 and Android 17. The program has not yet been tried on a real phone, TV or watch by its author. If something does not work on your device, please open an issue. The Save problem report button writes a file that helps to find the cause.
 
 ## Which PCs it works on
 

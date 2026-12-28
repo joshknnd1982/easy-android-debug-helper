@@ -13,6 +13,7 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - **Tests for uninstalling.** The simulated phone has bloatware, unknown apps, drivers and apps in use. Each must come to its right place, protected apps must stay even when the list on the PC is out of date, removed apps must come back, and speech must stay on. No app on the list of known apps may be an essential part.
 - **Tests for normal speech and the repair.** Wrong values must become normal and come back with undo, the screen reader keeps its access after its settings were reset, a device that refuses gives a reason, and the command for one app's cache must ask for the Android version first.
 - **Tests for the source of an app.** The commands that the device runs are run in a real shell with a pretended package manager: with apps of several files, on older Android versions, with refusals at each step, and with a new app that does not go in. Nothing may be removed when it would not work, and the old app and its speech must come back. With the simulated phone: every way to install, a device without Google Play, a device that forgets the source, the record of changes, and a screen reader that does not start after it was replaced.
+- **Tests for the factory reset.** The simulated phone is erased in each of the three ways. Also: a manager forbids it, the order is taken but nothing happens, the erase page has other words, another language, a button that works only at the end of the text, a PIN on the way, a wrong PIN, or belongs to another app; Escape before and after the order; the device leaves while the question is open and another one is connected; a device that comes back with everything still on it. In each case the program must say what is true, and only the named device may be touched.
 - **Tests for downloads.** A damaged file, a wrong checksum, a lost connection and a missing file must be told and leave nothing behind.
 - **Permission explanations.** Every permission has one, no two are the same, and none has technical words.
 - **Command tests.** Every command that Google's adb and fastboot name in their own help is in the program. Every command that can delete something asks first.
@@ -54,7 +55,19 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - This was read in the source code of Android 8, 11, 14, 15 and the public code of March 2025. The newest code of Android 17 could not be read for this version.
 - The four downloads were found on GitHub, with their checksums.
 
+## Checked for version 1.4.0
+
+- In Android's source code, from Android 7 to the newest public one: that adb itself has no right to erase a device, that it may make an app a device administrator, which errors Android hides from that app, who may open the erase page, and what the test mode keeps and changes.
+- On Google's emulators with Android 7, 8, 9, 11, 13, 14, 15 and 16, on GitHub's machines: the helper app installs, becomes administrator, refuses before that, and can be removed again. Emulators have no recovery system, so none of them could finish a factory reset.
+- **A real factory reset of Google's virtual phones**, which have a recovery system, with the program's own code, on GitHub's machines (`tests/device`, started by hand). Android 14 and Android 17: the helper app erased the phone without a tap, in less than a minute. Android 17: the erase page, operated by the program from the page System to the last button, and the test mode. Each time a file, a setting and the helper app were gone afterwards, and the phone had a new number.
+- On the virtual phone with Android 14 the last button of the erase page does nothing, and the test mode is refused, because that phone lacks a storage area. The program said that nothing was erased, which was true.
+- These trials found a mistake: the program took Android's message "Factory data reset, restarting" for a lock screen and said that nothing was erased. It is corrected, and has a test.
+- The program on Windows was not connected to these virtual phones. They ran on Linux machines, with the same code for the reset, but without the window.
+- How speech is started in the first setup comes from Google's and Amazon's help pages. It was not tried.
+
 ## Not tested
+
+- A factory reset of a real device. In particular: whether makers such as Samsung, Xiaomi or Amazon let the helper app erase the device, what their own erase pages look like, and Android's test mode on a real phone.
 
 - Whether a certain banking app is satisfied. No bank app was tried.
 - Installing an app over itself, replacing an app and turning debugging off on a real device. The shell in the test is the one of Git for Windows, not the one of Android. The commands use only what both have.

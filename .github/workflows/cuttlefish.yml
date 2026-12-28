@@ -2,8 +2,6 @@ name: Factory reset on a virtual phone
 
 # Not for every change: it downloads several gigabytes. It erases Google's virtual phone with the program's own code.
 on:
-  push:
-    branches: [factory-reset]
   workflow_dispatch:
 
 permissions:
