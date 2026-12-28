@@ -8,13 +8,14 @@ echo "deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-c
 sudo apt-get -q update && sudo apt-get -q -y install cuttlefish-base cuttlefish-user
 sudo usermod -aG kvm,cvdnetwork,render "$USER"
 sudo chmod 0666 /dev/kvm /dev/vhost-vsock /dev/vhost-net
+sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0           # Ubuntu forbids the sandbox of the virtual machine otherwise
 mkdir -p "$2" && cd "$2" || exit 1
 cvd fetch --default_build="$1" --target_directory="$PWD" 2>&1 | tail -5
 ls; df -h . | tail -1
 # sudo -u reads the groups again; without that this shell does not belong to kvm yet
-if ! sudo -u "$USER" env HOME="$PWD" ./bin/launch_cvd --daemon --report_anonymous_usage_stats=n --cpus=4 --memory_mb=6144 --gpu_mode=guest_swiftshader > launch.txt 2>&1; then
+if ! sudo -u "$USER" env HOME="$PWD" ./bin/launch_cvd --daemon --report_anonymous_usage_stats=n --cpus=4 --memory_mb=6144 --gpu_mode=guest_swiftshader --enable_sandbox=false > launch.txt 2>&1; then
     tail -15 launch.txt | cut -c1-300
-    for log in $(find -L . -name launcher.log -o -name kernel.log -path '*cvd-1*' | head -4); do echo "== $log"; grep -iE "crosvm|error|fail| E " "$log" | cut -c1-300 | head -40; tail -5 "$log" | cut -c1-300; done
+    grep -vE "assemble_cvd|subprocess.cpp:35|feature.cpp" cuttlefish_runtime/launcher.log | tail -70 | cut -c1-400
     exit 1
 fi
 "$PWD/bin/adb" devices -l
