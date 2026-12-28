@@ -35,6 +35,8 @@ class FakePhone:
         self.old, self.slow, self.caches = False, False, 300
         self.unplug = False                     # the cable is pulled during a long command; the device goes on alone
         self.pushed, self.forgets, self.no_store = [], False, False                                               # files copied to it; whether it drops the name of the store
+        # factory reset: what the helper app may do (yes, no admin, forbidden, deaf), how many Google accounts, words of the settings app, its pages by command, screen lock
+        self.eraser, self.admin, self.accounts, self.words, self.starts, self.lock, self.test_mode, self.erased = "yes", False, 1, {}, {}, "", True, 0
         self.roles, self.web, self.owner = {}, "com.google.android.webview", ""
         self.whitelist, self.listeners, self.log, self.refuse, self.installed_files = set(), set(), [], "", []
         for key, value in more.items():
@@ -52,6 +54,8 @@ class FakePhone:
 
     def shell(self, text):
         self.log.append(text)
+        if self.state == "gone":
+            return 1, f"adb.exe: device '{self.serial}' not found\n"
         if self.state == "unauthorized":
             return 1, "error: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set"
         if self.unplug and re.search(r"; eadh_(?:source|swap) ", text):
@@ -109,6 +113,59 @@ class FakePhone:
             out += more
         return code, out
 
+    def erase(self, state="gone"):
+        self.erased += 1
+        self.packages = {n: p for n, p in self.packages.items() if p["system"]}
+        self.secure, self.admin, self.accounts, self.view, self.state = {"android_id": f"bbbbbbbb0000000{self.erased}"}, False, 0, "", state
+
+    def factory(self, a, text):
+        """The commands of reset.py, or None."""
+        helper = "io.github.joshknnd1982.eadh.eraser"
+        if a[:2] == ["dpm", "set-active-admin"]:
+            if self.eraser == "no admin":
+                return 255, "Exception occurred while executing 'set-active-admin':\njava.lang.SecurityException: Calling identity is not authorized\n"
+            self.admin = helper in self.packages
+            return (0, "Success: Active admin set to component ComponentInfo{" + a[-1] + "}\n") if self.admin else (255, "java.lang.IllegalArgumentException: Unknown admin\n")
+        if a[:2] == ["am", "broadcast"] and helper in text:
+            answer = "Broadcasting: Intent { cmp=x }\nBroadcast completed: result=%d, data=\"%s\"\n"
+            if not self.admin:
+                return 0, answer % (12, "not a device admin")
+            if a[a.index("do") + 1] == "leave":
+                self.admin = False
+                return 0, answer % (11, "left")
+            if self.eraser == "forbidden":
+                return 0, answer % (12, "java.lang.SecurityException: Cannot wipe data. no_factory_reset restriction is set for user 0")
+            if self.eraser != "deaf":
+                self.erase()
+            return 0, answer % (11, "erasing")
+        if a[:2] == ["pm", "uninstall"] and a[-1] == helper and self.admin:
+            return 1, "Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]\n"
+        if a[:2] == ["dumpsys", "account"]:
+            return 0 if self.accounts else 1, f"{self.accounts}\n"
+        if a[:3] == ["cmd", "overlay", "lookup"]:
+            word = self.words.get(a[-1].rpartition("/")[2])
+            return (0, word + "\n") if word else (255, "Unknown command: lookup\n")
+        if a[:2] == ["am", "start"]:
+            view = next((v for key, v in self.starts.items() if key in text), "")
+            self.view = view or self.view
+            return (0, "Starting: Intent { x }\nStatus: ok\nComplete\n") if view else (1, "Starting: Intent { x }\nError: Activity not started, unable to resolve Intent { x }\n") if re.search("reset|privacy|SystemDashboard", text, re.I) else (0, "")
+        if a[:3] == ["cmd", "testharness", "enable"]:
+            if self.lock:
+                return 2, "Test Harness Mode cannot be enabled if there is a lock screen\n"
+            if not self.test_mode:
+                return 255, "cmd: Can't find service: testharness\n"
+            self.erase()
+            return 0, ""
+        if a[0] == "locksettings":
+            if a[1] == "clear":
+                if a[-1] != self.lock:
+                    return 0, f"Old password '{a[-1]}' didn't match\n"
+                self.lock = ""
+                return 0, "Lock credential cleared\n"
+            self.lock = a[-1]
+            return 0, f"Pin set to '{a[-1]}'\n"
+        return None
+
     def install(self, package, options):
         """Android keeps the name of the store only while that store is on the device."""
         store = options[options.index("-i") + 1] if "-i" in options else None
@@ -116,6 +173,9 @@ class FakePhone:
 
     def one(self, text):
         a = shlex.split(text)
+        own = self.factory(a, text) if a else None
+        if own:
+            return own
         if self.refuse and re.search(self.refuse, text):
             return 255, "Exception occurred while executing 'grant':\njava.lang.SecurityException: grantRuntimePermission: Neither user 2000 nor current process has android.permission.GRANT_RUNTIME_PERMISSIONS.\n"
         if a and a[0] == "input" and self.after_input:
@@ -339,7 +399,7 @@ class FakeAdb(Adb):
         self.server_stopped = True
 
     def devices(self):
-        return [Device(p.serial, p.state, p.props["ro.product.model"].replace(" ", "_")) for p in self.phones if p.state != "bootloader"]
+        return [Device(p.serial, p.state, p.props["ro.product.model"].replace(" ", "_")) for p in self.phones if p.state not in ("bootloader", "gone")]
 
     def fastboot_devices(self):
         return [Device(p.serial, "bootloader") for p in self.phones if p.state == "bootloader"]

@@ -172,7 +172,7 @@ def real_key(w, code):
     pump(seconds=0.02)
 
 
-@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 16, 25, 34, 35])
+@pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 17, 26, 35, 36])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
     window.show_page(number)
@@ -202,7 +202,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
         seen.append(window.current.title)
         assert window.FindFocus() is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
-    assert len(set(seen)) == len(window.pages) == 36 and window.current is window.pages[0]
+    assert len(set(seen)) == len(window.pages) == 37 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
     assert window.current is window.pages[-1]
     press(window, wx.WXK_PAGEDOWN, ctrl=True)
@@ -215,11 +215,11 @@ def test_ctrl_tab_goes_through_all_pages(window):
 
 PRESS = {"next_page": [(wx.WXK_TAB, 1, 0), (wx.WXK_PAGEDOWN, 1, 0)], "previous_page": [(wx.WXK_TAB, 1, 1), (wx.WXK_PAGEUP, 1, 0)], "page_number": [(ord("5"), 1, 0)],
          "go_to_page": [(ord("G"), 1, 0)], "find": [(ord("F"), 1, 0)], "run": [(ord("R"), 1, 0)], "explain": [(ord("E"), 1, 0)], "stop": [(wx.WXK_ESCAPE, 0, 0)],
-         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "repair": [(ord("F"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)], "from_play": [(ord("P"), 1, 1)], "finish": [(ord("D"), 1, 1)],
+         "rescue": [(wx.WXK_F9, 0, 0), (ord("S"), 1, 1)], "normal": [(wx.WXK_F3, 0, 0), (ord("V"), 1, 1)], "repair": [(ord("F"), 1, 1)], "setup": [(wx.WXK_F8, 0, 0), (ord("N"), 1, 1)], "full": [(wx.WXK_F7, 0, 0), (ord("A"), 1, 1)], "take_back": [(ord("Z"), 1, 1)], "from_play": [(ord("P"), 1, 1)], "finish": [(ord("D"), 1, 1)], "reset": [(ord("E"), 1, 1)],
          "output": [(wx.WXK_F6, 0, 0), (ord("O"), 1, 0)], "status": [(wx.WXK_F2, 0, 0), (ord("I"), 1, 0)],
          "devices": [(ord("D"), 1, 0)], "refresh": [(wx.WXK_F5, 0, 0), (ord("R"), 1, 1)], "save_output": [(ord("S"), 1, 0)], "clear_output": [(ord("L"), 1, 0)],
          "help": [(wx.WXK_F1, 0, 0), (ord("H"), 1, 0)], "close": [(ord("Q"), 1, 0)]}
-METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "repair": "repair", "setup": "set_up", "full": "full_access", "take_back": "take_back", "from_play": "go_to_origin", "finish": "finish",
+METHOD = {"explain": "on_explain", "next_page": "show_page", "previous_page": "show_page", "page_number": "show_page", "go_to_page": "go_to_page", "find": "find", "stop": "stop", "rescue": "rescue_speech", "normal": "normal_speech", "repair": "repair", "setup": "set_up", "full": "full_access", "take_back": "take_back", "from_play": "go_to_origin", "finish": "finish", "reset": "go_to_reset",
           "output": "toggle_output", "status": "say_status", "refresh": "refresh_all", "save_output": "save_output", "clear_output": "clear_output", "help": "help", "close": "Close"}
 
 

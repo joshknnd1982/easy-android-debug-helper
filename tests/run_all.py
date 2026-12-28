@@ -22,6 +22,7 @@ PARTS = {       # the longest first
     **{f"tab key {n}": gui(WINDOW, "real_tab", f"{n}/2") for n in (1, 2)},
     **{f"device pages {n}": gui(DEVICE, "", f"{n}/2") for n in (1, 2)},
     "store page": gui(str(TESTS / "gui" / "test_store_page.py")),
+    "reset page": gui(str(TESTS / "gui" / "test_reset_page.py")),
     "engine": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--ignore", str(TESTS / "gui"), str(TESTS)],
 }
 AT_ONCE = max(4, min(len(PARTS), (os.cpu_count() or 4) // 2 + 2))        # more would only slow each other down

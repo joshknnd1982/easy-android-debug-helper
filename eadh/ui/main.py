@@ -6,7 +6,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, finish, keys, log, newreader, origin, paths, repair, rescue, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, finish, keys, log, newreader, origin, paths, repair, rescue, reset, screen, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, find_platform_tools
 from ..settings import Settings
 from . import widgets as w
@@ -26,6 +26,7 @@ class Job:
         self.main, self.title, self.serial = main, title, serial
         self.stop, self.result, self.started = threading.Event(), None, time.monotonic()
         self.once, self.waits = errors.Once(), False
+        self.own_words = False                  # true: what the job says at its end is right after Escape too
         self.recorder = changes.Recorder(self.raw, main.book_of_changes, serial)
 
     def report(self, text):
@@ -55,7 +56,7 @@ class MainWindow(wx.Dialog):
         self.devices, self.infos, self.serial, self.usb = [], {}, "", {"names": [], "debugging": False}
         self.last_package, self.job, self.rescue_now, self.closing = "", None, rescue_now, False
         self.chunks, self.kept, self.pending, self.lock, self.latest, self.back = [], 0, [], threading.Lock(), 0, None
-        self.apps_cache, self.book_of_changes = {}, changes.Book()
+        self.apps_cache, self.book_of_changes, self.erasing = {}, changes.Book(), None
         self.build()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.Bind(wx.EVT_CLOSE, self.on_close)
@@ -73,6 +74,7 @@ class MainWindow(wx.Dialog):
         from .origin_page import OriginPage
         from .pages import AnyPage, ChangesPage, DevicePage, PermissionPage, ReaderPage, RescuePage, SideloadPage
         from .removal_page import RemovalPage
+        from .reset_page import ResetPage
         from .screen_page import ScreenPage
         outer = wx.BoxSizer(wx.VERTICAL)
         self.device_choice = w.choice(self, outer, "Device", ["No device"])
@@ -80,7 +82,7 @@ class MainWindow(wx.Dialog):
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
-        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage, OriginPage)]
+        self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage, OriginPage, ResetPage)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
         self.any_page = self.pages[-1]
@@ -188,6 +190,8 @@ class MainWindow(wx.Dialog):
             self.status.SetValue(text)
             if changed or first or (not found and usb["names"]):
                 self.say(text)
+        if self.erasing:
+            self.watch_reset()
         if (now.serial, now.state) != (before.serial, before.state) if now and before else now is not before:
             self.device_is_new()
 
@@ -229,6 +233,8 @@ class MainWindow(wx.Dialog):
         if not self.adb.available:
             return "Android's platform tools, which hold adb, are not installed. The Device and setup page can install them."
         d = self.device
+        if d is None and self.erasing and not self.usb["names"]:
+            return reset.WORKING
         if d is None:
             if self.usb["names"]:
                 return f"Windows sees {', '.join(self.usb['names'])}, but USB debugging is off or not allowed yet. The Device and setup page has the steps."
@@ -293,7 +299,7 @@ class MainWindow(wx.Dialog):
             return
         self.job = None
         self.flush_timer.Stop()
-        if job.stop.is_set():
+        if job.stop.is_set() and not job.own_words:
             ok, words = False, "Stopped."
         self.write(errors.on_lines(words) + "\n\n")
         self.flush()
@@ -890,6 +896,64 @@ class MainWindow(wx.Dialog):
             return finish.turn_off(job.raw, lambda: [d for d in adb.devices() if d.serial == job.serial and d.ready], device_.wireless, job.stop)
         self.start_job("Turning debugging off", work, lambda ok: self.wake.set())
 
+    def go_to_reset(self):
+        self.show_page(next(i for i, p in enumerate(self.pages) if p.title == "Factory reset"))
+
+    def forget_erased(self, serial):
+        """What was remembered to bring speech back on an erased device is not true any more."""
+        for key in ("undo_speech", "good_speech"):
+            self.settings[key].pop(serial, None)
+        self.settings.save()
+
+    def watch_reset(self):
+        """The device was told to erase itself. Say when it is back, because nobody can hear that from the device."""
+        watch = self.erasing
+        if self.job:
+            return
+        if watch.back(self.devices):
+            self.erasing = None
+
+            def show(mark):
+                words = watch.words(mark)
+                if words == reset.NOT_ERASED:
+                    self.tell(words)
+                else:
+                    self.write(words + "\n")
+                    self.say(words)
+            self.background(lambda: changes.identify(lambda c: self.adb.shell(c, watch.serial), watch.serial)[1], show)
+        elif watch.plugged(self.usb["names"]):
+            self.erasing = None
+            self.write(watch.SEEN + "\n")
+            self.say(watch.SEEN)
+
+    def ask_code(self, job, words):
+        """Called from a job, not from the window's own thread: ask for the PIN of the device. An empty answer means no."""
+        answer, ready = [], threading.Event()
+
+        def show():
+            try:
+                answer.append("" if self.closing or job.stop.is_set() else self.code_dialog(words))
+            finally:
+                ready.set()
+        wx.CallAfter(show)
+        while not ready.wait(0.1):
+            if self.closing:
+                return ""
+        return answer[0] if answer else ""
+
+    def code_dialog(self, words):
+        with w.Dialog(self, "PIN or password of the device", (520, 220)) as d:
+            w.reading_box(d, d.box, "What it is for", 70, 1, words + "The device asks for its PIN or password before it goes on. Type it here. It is used once and not kept. A pattern cannot be typed. Cancel stops, and nothing is erased.")
+            code = w.text(d, d.box, "PIN or password", style=wx.TE_PASSWORD)
+            d.finish(first=code)
+            while d.ShowModal() == wx.ID_OK:
+                value = code.GetValue()
+                if value and not screen.can_type(value):
+                    return value
+                self.say("Write the PIN or password first" if not value else "Android can type only the letters, digits and signs of an English keyboard")
+                code.SetFocus()
+        return ""
+
     def go_to_origin(self):
         self.show_page(next(i for i, p in enumerate(self.pages) if p.title == "Appear installed from Google Play"))
 
@@ -971,7 +1035,7 @@ class MainWindow(wx.Dialog):
                 self.show_page(self.book.GetSelection() + (-1 if back else 1))
                 return
             if shift:
-                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech, ord("F"): self.repair, ord("P"): self.go_to_origin, ord("D"): self.finish}.get(code)
+                action = {ord("S"): self.rescue_speech, ord("N"): self.set_up, ord("R"): self.refresh_all, ord("A"): self.full_access, ord("Z"): self.take_back, ord("V"): self.normal_speech, ord("F"): self.repair, ord("P"): self.go_to_origin, ord("D"): self.finish, ord("E"): self.go_to_reset}.get(code)
             elif ord("0") <= code <= ord("9"):
                 self.show_page((code - ord("1")) % 10)
                 return

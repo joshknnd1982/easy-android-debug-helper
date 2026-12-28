@@ -1,0 +1,23 @@
+name: Make the helper app
+
+# The helper app is built only when its source changes. The file it makes goes into eadh/assets/helper by hand; see helper/README.md.
+on:
+  push:
+    paths: ["helper/**", ".github/workflows/helper.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash helper/build.sh "$RUNNER_TEMP/eraser.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eraser
+          path: ${{ runner.temp }}/eraser.apk
+          if-no-files-found: error

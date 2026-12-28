@@ -280,3 +280,30 @@ def instructions(index: int, connection: int, reader: int = 0, pc: str = "") -> 
     if connection == 0 and kind != "other":
         lines += ["", "If the device does not appear", *TROUBLE]
     return "\n".join(lines)
+
+
+# ----- after a factory reset ---------------------------------------------------------------------------------------------
+
+FIRST_SPEECH = {        # how speech starts in the first setup; from Google's and Amazon's help pages
+    "touch": ["Then its first setup starts. Nothing speaks yet. Hold both volume buttons for three seconds. When you hear a question or an alert, let go and hold them for three seconds once more. You hear that TalkBack is on.",
+              "If you hear nothing, wait five minutes and try again, because the reset may still run. On many devices another way works too: hold two fingers still on the screen, a little apart, until you hear TalkBack.",
+              "Go through the setup: swipe right to the next item, double tap to activate."],
+    "firetablet": ["Then its first setup starts. Nothing speaks yet. Press the power button three times quickly. You hear that VoiceView is on.",
+                   "If you hear nothing, wait five minutes and try again, because the reset may still run.", "Go through the setup: swipe right to the next item, double tap to activate."],
+    "tv": ["Then its first setup starts. Nothing speaks yet. On the remote, hold Back and Down together for three seconds. When you hear a question or an alert, let go and hold them for three seconds once more. You hear that TalkBack is on.",
+           "If you hear nothing, wait five minutes and try again. The remote may have to be paired first: press any of its buttons, or do what its guide says.", "Go through the setup with the arrow buttons and OK."],
+    "firetv": ["Then its first setup starts. Nothing speaks yet. On the remote, hold Back and Menu together for two seconds. You hear that VoiceView is on.",
+               "If you hear nothing, wait five minutes and try again. The remote may have to be paired first: hold its Home button for ten seconds.", "Go through the setup with the arrow buttons and Select, the button in the middle of the ring."],
+    "other": ["Then its first setup starts. How speech starts there is different on watches, headsets, cars and Chromebooks: the maker's guide says how, or the phone app that belongs to the device."],
+}
+
+
+def after_reset(kind: str = "phone", fire: bool = False) -> str:
+    """What to do when the device is erased. kind is from device.kind_of, fire is true for Amazon's devices."""
+    way = ("firetv" if fire else "tv") if kind == "tv" else "other" if kind in ("watch", "car", "headset", "chromebook") else "firetablet" if fire else "touch"
+    steps = ["Leave the device alone and leave it on power until it has finished. It takes from two to fifteen minutes, and the device restarts by itself. With a USB cable, this program tells you when Windows notices the device again.",
+             *FIRST_SPEECH[way],
+             "Android can ask for the account that was on the device, or for its PIN from before. That is Android's protection against theft. Type them in; this program cannot skip that question.",
+             "To use this program with the device again, turn on debugging again. The Device and setup page has the steps.",
+             "Then sideload your screen reader and speech engine, press F8 to set them up, and on the Check-up page press Put settings from a file on this device, to get your saved accessibility settings back."]
+    return "\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1))

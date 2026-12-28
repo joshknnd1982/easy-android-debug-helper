@@ -441,6 +441,7 @@ The Help window (F1) has the same list.
 - **Ctrl+Shift+Z**: Take back all changes that this program made on the device.
 - **Ctrl+Shift+P**: Go to the page Appear installed from Google Play.
 - **Ctrl+Shift+D**: When you are finished: turn USB debugging and Developer options off on the device.
+- **Ctrl+Shift+E**: Go to the page Factory reset, which erases everything on the device.
 - **F6** or **Ctrl+O**: Go to the command output, and back again.
 - **F2** or **Ctrl+I**: Say which device is connected and what is running.
 - **Ctrl+D**: Go to the device list.

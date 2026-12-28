@@ -27,6 +27,7 @@ KEYS = [
     Key("take_back", ("Ctrl+Shift+Z",), "Take back all changes that this program made on the device"),
     Key("from_play", ("Ctrl+Shift+P",), "Go to the page Appear installed from Google Play"),
     Key("finish", ("Ctrl+Shift+D",), "When you are finished: turn USB debugging and Developer options off on the device"),
+    Key("reset", ("Ctrl+Shift+E",), "Go to the page Factory reset, which erases everything on the device"),
     Key("output", ("F6", "Ctrl+O"), "Go to the command output, and back again"),
     Key("status", ("F2", "Ctrl+I"), "Say which device is connected and what is running"),
     Key("devices", ("Ctrl+D",), "Go to the device list"),

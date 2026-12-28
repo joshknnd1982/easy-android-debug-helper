@@ -528,7 +528,7 @@ Restart the device in different ways and install official update files.
 - Restart to update mode: `adb reboot sideload`
 - Restart to update mode, then restart by itself: `adb reboot sideload-auto-reboot`
 - Install a full system update file: `adb sideload <file>`
-- Factory reset with the system's own screen: `adb shell am start -a android.settings.MASTER_CLEAR_CONFIRM`
+- Open the device's own factory reset screen: `adb shell am start -a com.android.settings.action.FACTORY_RESET || am start -n 'com.android.settings/.Settings$SystemDashboardActivity'`
 - Show how long the device has been on: `adb shell uptime`
 - Show why the device last started: `adb shell getprop sys.boot.reason`
 
