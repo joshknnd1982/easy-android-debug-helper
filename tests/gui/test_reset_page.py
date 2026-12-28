@@ -109,6 +109,38 @@ def test_two_devices_and_no_device(window):  # noqa: F811
     assert window.told and len(window.asked) == 1
 
 
+def test_the_device_leaves_while_the_question_is_open(window):  # noqa: F811
+    """Yes was meant for the device that was named. The next one in the list must never get it."""
+    other = FakePhone("PHONE2")
+    window.adb.phones.append(other)
+    window.set_devices(window.adb.devices(), NOTHING_USB)
+
+    def ask(text):
+        window.asked.append(text)
+        window.phone.state = "gone"
+        window.set_devices(window.adb.devices(), NOTHING_USB)
+        window.phone.state = "device"
+        assert window.serial == "PHONE2"
+        return True
+    window.ask = ask
+    start(window)
+    assert pump(lambda: window.told, 5) and window.told[-1] == reset_page.OTHER
+    finish(window)
+    assert not other.erased and not window.phone.erased and not [c for c in other.log + window.phone.log if "set-active-admin" in c]
+
+
+def test_another_device_is_chosen_while_it_works(window):  # noqa: F811
+    other = FakePhone("PHONE2")
+    window.adb.phones.append(other)
+    window.set_devices(window.adb.devices(), NOTHING_USB)
+    start(window)
+    window.serial = "PHONE2"
+    if window.job:
+        window.job.serial = "PHONE2"
+    finish(window)
+    assert window.phone.erased == 1 and not other.erased and not [c for c in other.log if "eraser" in c]
+
+
 def test_the_pin_dialog(window):  # noqa: F811
     """Test mode on a device with a screen lock: a wrong sign is refused, the PIN is typed once and is nowhere to be read."""
     window.phone.lock = "4321"

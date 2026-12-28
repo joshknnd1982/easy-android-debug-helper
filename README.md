@@ -4,7 +4,7 @@ By Josh Kennedy. Free and open source, MIT License.
 
 Easy Android Debug Helper is a Windows program that makes `adb`, the Android Debug Bridge, easy to use without typing commands. It was made for blind people first: every control has a name, everything works from the keyboard, and results are spoken by the screen reader you already use on your PC. NVDA, JAWS and Narrator all work.
 
-It does twelve things that are hard to do any other way:
+It does thirteen things that are hard to do any other way:
 
 1. **It gives your phone's screen reader and speech engine full access, without root and without Shizuku.** One button, or F7, turns on every permission and switch that Android accepts from a PC, for any Android screen reader and speech engine.
 2. **It sets up a new screen reader and speech engine for you.** Install the files from your PC, answer one question, and the new screen reader is on, with all its access. You do not have to go through Android's accessibility and permission screens.
@@ -18,6 +18,7 @@ It does twelve things that are hard to do any other way:
 10. **It uninstalls apps, also bloatware that came with the device**, and keeps you from removing what the device or your speech needs. Built-in apps can be put back.
 11. **It lets you choose which screen reader and speech engine to use together** when you installed several.
 12. **It makes apps from files appear installed from Google Play**, for banking apps and others that ask which store an app came from. Screen readers and speech engines get this by themselves.
+13. **It erases a device from your PC**, so that it is like new. You press one button and answer one question; you do not have to touch the device.
 
 It also puts more than 500 adb, shell and fastboot commands on pages, by subject. It works with phones, tablets, TVs, TV set-top boxes, watches, cars, headsets and emulators.
 
@@ -324,6 +325,23 @@ Space marks an app, and **Mark all bloatware** marks all of that list, so that y
 
 **Protected** are parts of Android, drivers, apps by the maker of the device that this program does not know, and what is in use now: the screen reader, the speech engine, the keyboard, the home screen, the phone app, and the app that shows web pages inside other apps. The program checks this again on the device right before it removes something. The single commands on the Apps page refuse protected apps too. The Any command page is for people who know what they do: it asks first, but does not refuse.
 
+## Factory reset
+
+This erases a phone, tablet, TV or other Android device from your PC, over USB or Wi-Fi: all apps, accounts, messages, contacts, pictures, music and settings. **It cannot be undone, and nobody can bring the data back from the device.** What is saved in your Google account or elsewhere on the internet stays there. Your pictures and files are not saved by this program, so copy them to your PC first; the page Files and storage can do that.
+
+1. Press **Ctrl+Shift+E**. This only opens the page. Nothing is erased yet.
+2. Press **Factory reset now**. You hear which device is meant, whether a Google account is on it, and when its battery is low.
+3. Answer Yes. No is the default answer. The PC does the rest.
+
+The program first saves your accessibility settings to a file in your Documents folder. Then it puts a tiny helper app on the device, which Android allows to erase it. If that does not work, the program opens the erase page in the device's own settings, reads it and presses its buttons. Only then may it ask you for the PIN of the device. If a device accepts neither, you hear that nothing was erased, and what you can do. An employer or school that manages the device can forbid a factory reset; the program does not get around that.
+
+**Afterwards the device is silent** until its screen reader is started in the first setup. The page has the steps for your kind of device in the field After the reset. On most phones: hold both volume buttons for three seconds.
+
+- **Remove your Google account first if you give the device away**, in its settings, usually under Passwords and accounts. Otherwise Android asks the next owner for your account. If you keep the device, have your e-mail address and password ready. This program cannot skip that question.
+- **Ready for this PC** is another choice on the page, for Android 10 and later. It uses Android's test mode: the device is erased too, but skips its first setup and stays connected with a cable, so that you can set up speech from the PC at once. It is not for everyday use: the device has no screen lock and gets no system updates by itself until it is erased again.
+- **A device that is not here**, for example a lost one, cannot be reached with adb. The page has a button for Google Find Hub, where you sign in and erase it over the internet.
+- **A memory card** is erased only when you check the box, or with Ready for this PC.
+
 ## Permissions
 
 Every permission in Android 17, 1569 in all, with cars and health data included, in categories. Screen reader essentials come first. They are in a list with two columns: the name, and whether this PC can grant it, whether Android gives it automatically, or whether it is reserved for the system. Type the first letters of a name to go to it.
@@ -385,7 +403,7 @@ Tools like adb answer with short technical errors, for example `INSTALL_FAILED_U
 
 ## All pages
 
-Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device, Check-up, Uninstall apps and Appear installed from Google Play, there is one page for each subject:
+Besides Device and setup, Speech rescue, Screen reader access, Permissions, Sideload apps, Take back changes, Device screen, Notifications on the device, Check-up, Uninstall apps, Appear installed from Google Play and Factory reset, there is one page for each subject:
 
 <!-- pages: start -->
 - **Apps**, 42 commands. List, remove, disable and inspect apps. To install files, use the Sideload apps page. The Uninstall apps page is an easier way to remove apps, and it knows bloatware.
@@ -468,7 +486,7 @@ The program sends nothing about you or your device to anyone. It uses the intern
 
 ## Safety
 
-adb is powerful. Give permissions only to apps you trust: a screen reader with everything turned on can read messages, contacts and calls. Ctrl+Shift+Z takes that access away again. Turn off USB debugging on the device if you do not need it. The Fastboot page is for people who know what a bootloader is; most of its commands can erase or break a device.
+adb is powerful. Give permissions only to apps you trust: a screen reader with everything turned on can read messages, contacts and calls. Ctrl+Shift+Z takes that access away again. Turn off USB debugging on the device if you do not need it. The Fastboot page is for people who know what a bootloader is; most of its commands can erase or break a device. The Factory reset page erases everything; it asks first, names the device, and No is the default answer.
 
 ## Help to make it better
 

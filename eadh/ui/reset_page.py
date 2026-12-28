@@ -9,6 +9,7 @@ from . import widgets as w
 from .base import BasePage
 
 FIND_HUB = "https://www.google.com/android/find"
+OTHER = "Nothing was erased, because the device of the question is not the chosen one any more. " + errors.DO + "choose the device in the list Device, and try again."
 
 
 class ResetPage(BasePage):
@@ -17,12 +18,12 @@ class ResetPage(BasePage):
     HOW = ("Press Factory reset now and answer one question. The PC does the rest, and you do not have to touch the device.\n"
            "The program puts a tiny helper app on the device, which Android then allows to erase it. When a device does not accept that, the program opens the erase page in the device's own settings and presses its buttons. Only then it may ask you for the PIN of the device.\n"
            "What is deleted: all apps, accounts, messages, contacts, pictures, music and settings. A memory card is erased only when you check the box. An eSIM usually stays.\n"
-           "What you should do first: copy pictures and other files to this PC with the page Files, and make sure that you know the Google account on the device and its password. "
-           "If you want to sell the device or give it away, first remove the account in its settings, under Passwords and accounts. Otherwise Android asks the next owner for your account.\n"
+           "What you should do first: copy pictures and other files to this PC with the page Files and storage, and make sure that you know the Google account on the device and its password. "
+           "If you want to sell the device or give it away, first remove the account in its settings, usually under Passwords and accounts. Otherwise Android asks the next owner for your account.\n"
            "Ready for this PC is Android's test mode, for Android 10 and later. The device skips its first setup and still trusts this PC, so you can set up speech from here at once. "
            "But it has no screen lock, gets no system updates by itself, and stays in this mode until the next factory reset. It needs a USB cable, because the device forgets its Wi-Fi.\n"
            "A device that is not here, for example a lost one, can be erased with Google Find Hub over the internet. The button opens Google's page, where you sign in. The device must be on, connected to the internet, and have your Google account.\n"
-           "For a device that does not start any more, the page Fastboot has the command Erase all user data. It works only when the bootloader is unlocked.")
+           "For a device that does not start any more, the page Fastboot (bootloader) has the command Erase all user data. It works only when the bootloader is unlocked.")
 
     def build(self):
         self.kind = self.first = w.choice(self, self.box, "After the reset the device is", [words for _k, words in reset.KINDS])
@@ -55,28 +56,37 @@ class ResetPage(BasePage):
         others = sum(d.serial != serial for d in m.devices)
 
         def show(facts):
-            if m.job or m.serial != serial:
-                m.say("Another device was chosen, so nothing was erased")
-            elif not facts:
+            if not facts:
                 m.tell(errors.NO_ANSWER)
-            elif m.ask(reset.question(facts, serial, kind, card, save, others)):
-                self.start(serial, kind, card, save, facts)
-            else:
+            elif m.job or m.serial != serial:
+                m.say(OTHER)
+            elif not m.ask(reset.question(facts, serial, kind, card, save, others, bool(m.device and m.device.wireless))):
                 m.say("Nothing was erased")
+            elif m.job or m.serial != serial:           # the device can leave while the question is open, and the program then takes the next one
+                m.tell(OTHER)
+            else:
+                self.start(serial, kind, card, save, facts)
         m.say("Looking at the device")
         m.background(lambda: reset.look(lambda c: m.adb.shell(c, serial)), show)
 
     def start(self, serial, kind, card, save, facts):
+        """Every command names the device of the question, whatever is chosen in the window meanwhile."""
         m = self.main
+
+        def raw(command):
+            return m.adb.shell(command, serial)
+
+        def private(command, what):
+            return m.adb.shell(command, serial, private=what)
 
         def work(job):
             job.own_words = True                # after the order to erase, Escape comes too late, and the person must hear that
             if save:
-                saved = save_settings(job.raw, facts.name)
+                saved = save_settings(raw, facts.name)
                 if not saved:
                     return False, reset.NOTHING + "Your accessibility settings could not be saved first. " + errors.DO + "try again, or turn off the check box for it."
                 job.report(f"Your accessibility settings are saved in {saved}")
-            job.result = reset.Reset(m.adb, serial, job.raw, job.private, lambda words: m.ask_code(job, words), job.report, job.stop).run(kind, card, facts)
+            job.result = reset.Reset(m.adb, serial, raw, private, lambda words: m.ask_code(job, words), job.report, job.stop).run(kind, card, facts)
             return job.result.ok, job.result.words
 
         def done(ok):

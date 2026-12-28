@@ -73,7 +73,7 @@ Made by `tools/update_docs.py`. The left side comes from the help text of the re
 
 ## Programs on the device
 
-Checked in the source code of Android 17 (branch `android17-qpr2-release`). Used on the pages: `am`, `appops`, `bmgr`, `cat`, `cmd`, `content`, `cp`, `date`, `device_config`, `df`, `dmesg`, `dpm`, `du`, `dumpsys`, `find`, `getevent`, `getprop`, `if`, `ime`, `input`, `ip`, `locksettings`, `logcat`, `ls`, `media`, `mkdir`, `monkey`, `mv`, `perfetto`, `ping`, `pm`, `ps`, `reboot`, `rm`, `run-as`, `screencap`, `screenrecord`, `settings`, `sha256sum`, `sm`, `svc`, `top`, `uiautomator`, `uptime`, `wm`.
+Checked in the source code of Android 17 (branch `android17-qpr2-release`). Used on the pages: `am`, `appops`, `bmgr`, `case`, `cat`, `cmd`, `content`, `cp`, `date`, `device_config`, `df`, `dmesg`, `dpm`, `du`, `dumpsys`, `find`, `getevent`, `getprop`, `if`, `ime`, `input`, `ip`, `locksettings`, `logcat`, `ls`, `media`, `mkdir`, `monkey`, `mv`, `perfetto`, `ping`, `pm`, `ps`, `reboot`, `rm`, `run-as`, `screencap`, `screenrecord`, `settings`, `sha256sum`, `sm`, `svc`, `top`, `uiautomator`, `uptime`, `wm`.
 
 Services used through `cmd`: `accessibility`, `alarm`, `appops`, `audio`, `battery`, `car_service`, `connectivity`, `device_state`, `deviceidle`, `display`, `dreams`, `hdmi_control`, `jobscheduler`, `locale`, `media_session`, `netpolicy`, `notification`, `overlay`, `package`, `phone`, `power`, `role`, `statusbar`, `telecom`, `testharness`, `uimode`, `vibrator_manager`, `wifi`.
 

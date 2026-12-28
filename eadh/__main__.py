@@ -50,15 +50,15 @@ def offer_tools(window):
 def self_test(window_class, target: str) -> int:
     import platform
     import wx
-    from . import VERSION, permissions, speech, winusb
+    from . import VERSION, apkinfo, permissions, reset, speech, winusb
     window = window_class(poll=False)
     for i in range(len(window.pages)):
         window.show_page(i, False)
     nvda, com = bool(speech._load_nvda()), speech.com_works()
     result = {"version": VERSION, "processor": speech.processor(), "windows": platform.version(), "python": platform.python_version(), "wx": wx.version(),
-              "pages": [p.title for p in window.pages], "permissions": len(permissions.by_name()), "explained": len(permissions.by_name().keys() & permissions.plain_words().keys()), "nvda_client": nvda, "jaws_road": com, "usb": winusb.plugged_in(),
+              "pages": [p.title for p in window.pages], "permissions": len(permissions.by_name()), "explained": len(permissions.by_name().keys() & permissions.plain_words().keys()), "nvda_client": nvda, "jaws_road": com, "helper_app": apkinfo.read_apk(reset.helper_file()).package == reset.HELPER, "usb": winusb.plugged_in(),
               "ok": all(p.built for p in window.pages) and nvda and com}
-    result["ok"] = result["ok"] and result["explained"] == result["permissions"]
+    result["ok"] = result["ok"] and result["helper_app"] and result["explained"] == result["permissions"]
     window.Destroy()
     wx.CallAfter(wx.GetApp().ExitMainLoop)
     wx.GetApp().MainLoop()

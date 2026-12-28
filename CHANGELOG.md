@@ -2,6 +2,16 @@
 
 What is new in each version, newest first.
 
+## 1.4.0, 2026-12-28
+
+- **New: factory reset from your PC.** The new page Factory reset erases everything on a phone, tablet, TV or other device, over USB or Wi-Fi. You press one button and answer one question. The PC does the rest, and you do not have to touch the device. This cannot be undone. How to test: use only a device whose contents you do not need. Press Ctrl+Shift+E, then Factory reset now, and answer Yes. You hear that the factory reset has started, and the device restarts.
+- **New: a second way when a device refuses the first.** The program then opens the erase page in the device's own settings, reads it, and presses its buttons, also in other languages on Android 12 and later. How to test: it happens by itself. The command output, F6, says which way was used.
+- **New: your accessibility settings are saved first**, to a file in your Documents folder. If that fails, nothing is erased. How to test: after the reset, press F6. The output names the file. When the device is set up again, use Put settings from a file on this device, on the Check-up page.
+- **New: how to start speech after the reset.** The device is silent then. The field After the reset has the steps for your kind of device: phone, TV, Fire tablet or Fire TV. The program also tells you when Windows notices the device again. How to test: open the page with a device connected and read the field.
+- **New: erase the device and keep it connected.** The choice Ready for this PC uses Android's test mode, on Android 10 and later. The device skips its first setup and still trusts this PC, so F8 can set up speech at once. It is not for everyday use, and the page says why. How to test: choose it on the page before you press Factory reset now.
+- **New: a button for a device that is not here.** It opens Google Find Hub in your browser. How to test: press the button on the page.
+- **Fixed: the command for the device's own factory reset screen did not work.** It is on the page Restart, recovery and system updates, and is now called Open the device's own factory reset screen. How to test: run it. The device opens the erase screen, or the page System. Nothing is erased until you confirm on the device.
+
 ## 1.3.1, 2026-12-28
 
 - **New: BounceBack always appears installed from Google Play.** BounceBack is an app that switches from one screen reader to another. Before, it got this only while the check box for all apps was on. Now it gets it every time you install it with this program, as screen readers and speech engines do. F7 and F8 also do it for a BounceBack that is on the device already, unless it came from another store. How to test: on the Sideload apps page turn the check box Make all apps appear installed from Google Play off, add the BounceBack file, and press Install all. Then press Ctrl+Shift+P: the line of BounceBack says Google Play.

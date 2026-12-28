@@ -115,6 +115,15 @@ The owner showed a web page that installs one screen reader from the browser, ht
 - Check: tests for each with the simulated phone, also with a pulled cable, a refusal, a device without Google Play and an app that does not go in.
 - Everything that can be taken back is in the record of changes. What cannot is said before it happens.
 
+### Added by the owner for version 1.4.0: factory reset from the PC
+
+- As automated and hands-off as possible: one button, one question, then the PC does everything. `eadh/reset.py`, `eadh/ui/reset_page.py`.
+- Three ways that work without root: a helper app that is a device administrator (`helper`), the erase page in the device's own settings operated by the program, and Android's test mode as a choice.
+- Before: say which device, that nothing can be brought back, the Google account and the battery; save the accessibility settings.
+- After: how to start speech in the first setup, for each kind of device, and a message when Windows notices the device again or when it came back without being erased.
+- A device that is not here: a button for Google Find Hub.
+- Check: tests with the simulated phone for each way and each refusal, and a real erase of Google's virtual phone with the program's own code (`tests/device`).
+
 ### r7: any kind of device
 
 - Detect phone, tablet, TV, set-top box, watch, car, headset and emulator.

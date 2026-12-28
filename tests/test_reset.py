@@ -5,7 +5,7 @@ import threading
 import pytest
 from fake import FakeAdb, FakePhone
 
-from eadh import apkinfo, paths, reset, setup_help
+from eadh import apkinfo, reset, setup_help
 from eadh.adb import Device
 
 SETTINGS = "com.android.settings"
@@ -35,7 +35,7 @@ class Case:
         self.job = reset.Reset(self.adb, "PHONE1", self.raw, lambda c, what: self.adb.shell(c, "PHONE1", private=what), self.code, self.told.append, self.stop)
 
     def raw(self, command):
-        return self.adb.shell(command, "PHONE1")
+        return self.adb.shell(command, self.phone.serial)
 
     def code(self, words):
         self.asked.append(words)
@@ -51,7 +51,7 @@ class Case:
 # ----- 1. the helper app -------------------------------------------------------------------------------------------
 
 def test_the_helper_app_in_the_program_is_the_right_one():
-    app = apkinfo.read_apk(str(paths.package_dir() / "assets" / "helper" / "eraser.apk"))
+    app = apkinfo.read_apk(reset.helper_file())
     assert app.package == reset.HELPER
 
 
@@ -224,6 +224,22 @@ def test_test_mode_refusals(monkeypatch):
     assert out.ok and out.started and "not back yet" in out.words
 
 
+def test_a_helper_app_from_an_earlier_try_goes_first():
+    c = Case()
+    c.phone.packages[reset.HELPER], c.phone.admin = dict(system=False, other_key=True), True
+    c.facts = reset.look(c.raw)
+    assert c.facts.leftover and c.run().started and c.phone.erased == 1
+
+
+def test_test_mode_over_wifi_does_not_wait(monkeypatch):
+    c = Case(serial="192.168.1.30:5555")
+    monkeypatch.setattr(reset, "BACK", 60)
+    c.job.serial = c.phone.serial
+    c.job.raw = lambda command: c.adb.shell(command, c.phone.serial)
+    out = c.run(reset.TEST)
+    assert out.ok and out.started and "USB cable" in out.words
+
+
 # ----- stopping, and a connection that hiccups ------------------------------------------------------------------------
 
 def test_escape():
@@ -262,6 +278,11 @@ def test_the_question_holds_what_matters():
     c = Case(accounts=0)
     text = reset.question(c.facts, "PHONE1", reset.TEST, False, False, 0)
     assert "Google account" not in text and "devices are connected" not in text and "percent" not in text and "test mode" in text and "not saved first" in text
+
+
+def test_test_mode_over_wifi_says_that_it_cannot_come_back():
+    facts = Case().facts
+    assert "forgets its Wi-Fi" in reset.question(facts, "x", reset.TEST, False, True, 0, True) and "forgets" not in reset.question(facts, "x", reset.NEW, False, True, 0, True)
 
 
 def test_only_the_number_of_accounts_leaves_the_device():

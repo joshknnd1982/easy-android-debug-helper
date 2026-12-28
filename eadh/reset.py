@@ -32,6 +32,10 @@ FORBIDDEN = ("Whoever manages this device, for example an employer or a school, 
 NOTHING = "Nothing was erased. "
 
 
+def helper_file() -> str:
+    return str(paths.package_dir() / "assets" / "helper" / "eraser.apk")
+
+
 @dataclass
 class Facts:
     """What the question has to say about this device."""
@@ -65,15 +69,17 @@ def look(sh):
                  int(level.group(1)) if level else 100, bool(re.search(r"powered: true", power)) or not level, HELPER in sh(f"pm list packages {HELPER}").out)
 
 
-def question(facts: Facts, serial: str, kind: str, card: bool, saves: bool, others: int) -> str:
+def question(facts: Facts, serial: str, kind: str, card: bool, saves: bool, others: int, wireless: bool = False) -> str:
     """Everything a person must know before the last Yes."""
-    lines = [f"Erase {facts.name}?", "All apps, accounts, messages, contacts, pictures, music and settings on it will be deleted. Nobody can bring them back."]
+    lines = [f"Erase {facts.name}?", "All apps, accounts, messages, contacts, pictures, music and settings on it will be deleted. Nobody can bring them back from the device. What is saved in an account on the internet stays there."]
     if others:
         lines.append(f"{others + 1} devices are connected. Only this one is erased: {serial}.")
     if card or kind == TEST:
         lines.append("A memory card in it is erased too.")
     if kind == TEST:
         lines.append("Afterwards it is in Android's test mode: it has no screen lock, gets no system updates by itself, and some apps behave differently. Only another factory reset ends that.")
+        if wireless:
+            lines.append("It is connected over Wi-Fi now, and it forgets its Wi-Fi. So it cannot come back to this PC by itself. With a USB cable it can.")
     else:
         lines.append("Afterwards it does not speak and is not connected to this PC, until somebody starts its screen reader in the first setup.")
     if facts.google:
@@ -127,6 +133,8 @@ class Reset:
             return Outcome(False, NOTHING + "Stopped.")
         if kind == TEST:
             return self.test_mode(facts)
+        if facts.leftover:                                  # it can be signed with another key, and Android would refuse the new one
+            self.clean()
         why = self.with_helper(card)
         if not why:
             return Outcome(True, STARTED, True)
@@ -144,7 +152,7 @@ class Reset:
     def with_helper(self, card: bool) -> str:
         """Returns "" when the device erases itself, or the reason why not."""
         self.tell("Putting the helper app on the device")
-        r = self.adb.run(["install", "-r", str(paths.package_dir() / "assets" / "helper" / "eraser.apk")], self.serial, timeout=120)
+        r = self.adb.run(["install", "-r", helper_file()], self.serial, timeout=120)
         if looks_failed(r.code, r.out) or "Success" not in r.out:
             return r.why
         r = self.raw(f"dpm set-active-admin --user 0 {ADMIN}")
@@ -245,7 +253,7 @@ class Reset:
     def test_mode(self, facts: Facts) -> Outcome:
         if facts.sdk < 29:
             return Outcome(False, NOTHING + "The test mode needs Android 10 or later. " + errors.DO + "choose Like new instead.")
-        code = ""
+        code, wireless = "", any(d.serial == self.serial and d.wireless for d in self.adb.devices())
         r = self.raw("cmd testharness enable")
         if "lock screen" in r.out:
             code = self.remove_lock()
@@ -258,9 +266,11 @@ class Reset:
                 back = self.private(f"locksettings {'set-pin' if code.isdigit() else 'set-password'} {sh_quote(code)}", "put the screen lock back")
                 self.tell("The screen lock is on again." if " set to " in back.out else "The screen lock is off now. Turn it on again in the device's settings.")
             return Outcome(False, NOTHING + "This device does not have Android's test mode. " + errors.DO + "choose Like new instead.")
+        if wireless:
+            return Outcome(True, WORKING + " It has forgotten its Wi-Fi. When it has finished, connect it to this PC with a USB cable and press F8.", True)
         self.tell(WORKING + " The program waits until it is back.")
         if not self.wait_for(True, BACK):
-            return Outcome(True, "The factory reset has started, but the device is not back yet. " + errors.DO + "wait until it is, then press F5. Over Wi-Fi it cannot come back by itself: connect it with a cable.", True)
+            return Outcome(True, "The factory reset has started, but the device is not back yet. " + errors.DO + "wait until it is, then press F5.", True)
         for _attempt in range(60):                          # adb is there before Android has finished its start
             if self.stopped or self.raw("getprop sys.boot_completed").out.strip() == "1":
                 break
