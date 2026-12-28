@@ -1,35 +1,32 @@
 # Next prompt
 
-- Written: 2026-12-27, by Claude Code (Opus 5.6)
+- Written: 2026-12-28, by Claude Code (Opus 5.6)
 - Project: Easy Android Debug Helper, `C:\Users\<you>\OneDrive\dev\androidhelper`, https://github.com/joshknnd1982/easy-android-debug-helper
-- Status: version 1.3.0 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.3.0 (made from commit 7c75567). There is one branch with everything in it: main.
+- Status: version 1.3.1 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.3.1 (made from commit 1862045). There is one branch with everything in it: main.
 
 ## Where we are
 
-The program is finished as `claude.md` asks (r1 to r8), with everything the owner added later. The last request, all in 1.3.0: the features of the web installer https://sandfly.dev/install for all apps installed from files, above all for screen readers and speech engines. The owner decided that screen readers and speech engines always appear installed from Google Play, without a switch.
+The program is finished as `claude.md` asks (r1 to r8), with everything the owner added later. The last request, in 1.3.1: the owner sent the guide of BounceBack (https://github.com/kayatli/BounceBack/blob/main/GUIDE.md), an app that switches between screen readers. Is its permission in the program, and does it always appear installed from Google Play?
 
 ## Done
 
 - 36 pages, 538 commands, 1569 permissions with an explanation each, 64 kinds of access, 311 known built-in apps, more than 100 known errors.
-- New in 1.3.0:
-  - `eadh/origin.py` and the page Appear installed from Google Play (Ctrl+Shift+P, `eadh/ui/origin_page.py`): the source of an app while installing and afterwards.
-  - `eadh/swap.py`: replace an app that is newer or signed by another maker, in one command on the device, with the old app as a copy.
-  - `eadh/downloads.py`: SandFly, its development build, Shortcut Menu and eSpeak NG from their makers' releases on GitHub.
-  - `eadh/finish.py` (Ctrl+Shift+D): turn debugging and Developer options off.
-  - The window of F8 asks what the volume keys start. Android's question at the first use of that shortcut is answered beforehand.
-- Public repository with issues on, and the full releases 1.0.0, 1.0.1, 1.1.0, 1.2.0 and 1.3.0. There are no open issues or pull requests.
+- The permission of BounceBack, WRITE_SECURE_SETTINGS, was there already. The Permissions page (Ctrl+4) gives and takes it. Nothing was added for it, only steps in the README. Its manual mode needs no permission.
+- New in 1.3.1: BounceBack (`org.accessible.bounceback`) always appears installed from Google Play: on the Sideload apps page also without the check box, with adb's own install commands, and with F7 and F8 when it is on the device already. See `COMPANIONS` in `eadh/screenreader.py`.
+- Also audited: the guide of the screen reader SandFly 27.0. All permissions it asks for from a PC (DUMP, MANAGE_ONGOING_CALLS, RECEIVE_SENSITIVE_NOTIFICATIONS, WRITE_SECURE_SETTINGS) are given by Turn on everything.
+- Public repository with issues on, and the full releases 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0 and 1.3.1. There were no open issues on 2026-12-28.
 
 ## Run for this version
 
-- `python tests/run_all.py`: all 11 parts passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64. On GitHub that includes real errors of Google's real adb, fastboot and sqlite3.
-- 368 engine tests and 34 real key presses on each of GitHub's machines: all passed.
+- `python tests/run_all.py`: all 11 parts passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64. On GitHub 372 engine tests passed; on the owner's PC 359 passed and 13 were skipped. The real key presses passed on GitHub's three machines.
+- The new tests for BounceBack were also run against the code of 1.3.0, where they fail, as they should.
 - `python release/check_install.py` on Windows Server 2022, Windows Server 2025 and Windows 11 on ARM64: installing, using, updating and removing: all passed.
-- The commands that install an app over itself and replace an app were run in the shell of Git for Windows with a pretended package manager, with a refusal at every step.
-- The installer was downloaded from the release again. Its checksum is the published one. It updated the owner's PC from 1.2.0 to 1.3.0 in `C:\Program Files\Easy Android Debug Helper` (for all users). The installed program opened all 36 pages in its self-test.
+- The installer was downloaded from the release again. Its checksum is the published one. It updated the owner's PC from 1.3.0 to 1.3.1 in `C:\Program Files\Easy Android Debug Helper` (for all users). The installed program opened all 36 pages in its self-test.
 
 ## Not done, not tested
 
 - Nothing was tried on a real Android device. The owner has none. Reports will come as GitHub issues.
+- The real file of BounceBack was not downloaded or installed. Its package name and permissions were read from its source code on GitHub.
 - Most in need of a real device: installing a running screen reader over itself (how long is it silent, does it start again); replacing a newer app; whether a banking app is satisfied; whether makers such as Xiaomi or Samsung keep the name of the store; turning debugging off with a cable and with Wi-Fi.
 - From earlier versions: uninstalling bloatware and putting it back; F3 and the reset of a screen reader's own settings; F7 and then Ctrl+Shift+Z; that a tap from the PC works while a screen reader with explore by touch is on.
 - Known limits, told in the README: Android also notes that a PC started the installation; an app that updates itself changes its source; some banking apps refuse to run while USB debugging is on.
@@ -37,11 +34,15 @@ The program is finished as `claude.md` asks (r1 to r8), with everything the owne
 
 ## Decided without asking
 
-See `docs/DECISIONS.md`, numbers 43 to 49 for this version. The most important: F7 and F8 leave an app alone that names a real store such as F-Droid; the check box for all other apps is on at first; replacing an app asks first, with No as the default answer; downloads come only from a short list of makers.
+See `docs/DECISIONS.md`, number 50 for this version: F7 and F8 do not give BounceBack its permission by themselves, because its own guide calls the permission optional.
+
+## A trap for tests
+
+Tests outside the folder `tests` do not load `tests/conftest.py`, and then use the real settings folder of the person at the PC and their screen reader. Put new window tests into `tests/gui`, or set `EADH_DATA_DIR` and `EADH_NO_SPEECH=1` first.
 
 ## Needs the owner
 
-- Nothing now. Helpful: ask testers with a phone, a TV and a Fire TV to install a screen reader and a speech engine from files, to try Ctrl+Shift+P, Ctrl+Shift+D, F7, F8, F9 and Ctrl+Shift+Z, to open their banking app, and to open an issue with the result.
+- Nothing now. Helpful: ask testers with a phone, a TV and a Fire TV to install a screen reader, a speech engine and BounceBack from files, to try Ctrl+Shift+P, Ctrl+Shift+D, F7, F8, F9 and Ctrl+Shift+Z, to open their banking app, and to open an issue with the result.
 - The branch `permission-words` on GitHub and its folder `.claude/worktrees/permission-words` are fully contained in main. They can be deleted when the owner says so.
 
 ## Next step
