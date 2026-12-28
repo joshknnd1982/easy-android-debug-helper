@@ -32,7 +32,7 @@ class Case:
         self.phone.secure.update(OLD_MARK)
         self.adb, self.stop, self.told, self.asked, self.codes = FakeAdb(self.phone), threading.Event(), [], [], list(codes)
         self.facts = reset.look(self.raw)
-        self.job = reset.Reset(self.adb, "PHONE1", self.raw, lambda c, what: self.adb.shell(c, "PHONE1", private=what), self.code, self.told.append, self.stop)
+        self.job = reset.Reset(self.adb, "PHONE1", self.raw, lambda c, what: self.adb.shell(c, "PHONE1", private=what), self.code, self.told.append, self.stop, self.told.append)
 
     def raw(self, command):
         return self.adb.shell(command, self.phone.serial)
@@ -151,6 +151,56 @@ def test_never_presses_a_button_in_another_app():
     c = Case(eraser="deaf", starts={OPEN: view(("Erase all data", ""), ("Reset", ""), app="com.example.game")})
     out = c.run()
     assert not out.ok and not c.ran("input tap") and "did not find its way" in out.words
+
+
+@pytest.mark.parametrize("escape", [False, True])
+def test_the_message_of_the_restart_is_no_lock_screen(escape):
+    """Seen on Google's virtual Android 17 phone. The program said Nothing was erased while the device was erasing itself."""
+    restart = ('<?xml version="1.0"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" package="com.android.systemui" bounds="[0,0][1000,2000]"><node text="Factory data reset" class="android.widget.TextView" '
+               'package="com.android.systemui" enabled="true" bounds="[0,100][1000,190]"/><node text="Restarting…" class="android.widget.TextView" package="com.android.systemui" enabled="true" bounds="[0,200][1000,290]"/></node></hierarchy>')
+
+    def after(phone, args):
+        if args[0] == "tap":
+            phone.view = restart
+            threading.Timer(0.02, phone.erase).start()
+            if escape:
+                c.stop.set()
+    c = Case(["4321"], eraser="deaf", starts={OPEN: view(("Erase all data", ""))}, after_input=after)
+    out = c.run()
+    assert out.ok and out.started and out.words == reset.STARTED and not c.asked
+
+
+def test_a_finger_is_wanted():
+    """Identity Check: Android's own window over the page. The person hears it, and then it goes on by itself."""
+    first, wanted, last = view(("Erase all data", "")), view(("Verify that it’s you", ""), app="com.android.systemui"), view(("Erase all data", "x=''"))
+
+    def after(phone, args):
+        if args[0] == "tap" and phone.view == last:
+            phone.erase()
+        elif args[0] == "tap":
+            phone.view = wanted
+            threading.Timer(0.05, lambda: setattr(phone, "view", last)).start()
+    c = Case(eraser="deaf", starts={OPEN: first}, after_input=after)
+    assert c.run().started and c.told.count("The device says: Verify that it’s you") == 1 and not c.asked
+
+
+def test_a_lock_screen_before_the_first_press():
+    lock = view(("", 'password="true" class="android.widget.EditText"'), app="com.android.systemui").replace('class="android.widget.Button" ', "")
+
+    def after(phone, args):
+        if args[:2] == ["keyevent", "KEYCODE_ENTER"]:
+            phone.view = view(("Erase all data", ""))
+        elif args[0] == "tap":
+            phone.erase()
+    c = Case(["4321"], eraser="deaf", starts={OPEN: lock}, after_input=after)
+    assert c.run().started and c.asked == [""]
+
+
+def test_a_button_that_does_nothing():
+    """Seen on Google's virtual Android 14 phone: Android's own button does nothing without a certain storage area."""
+    c = Case(eraser="deaf", starts={OPEN: view(("ERASE ALL DATA", ""))})
+    out = c.run()
+    assert not out.ok and len(c.ran("input tap")) == 3 and "did not find its way" in out.words and c.phone.log[-1] == "input keyevent KEYCODE_HOME"
 
 
 def test_an_unknown_page_is_handed_over():

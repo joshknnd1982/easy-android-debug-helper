@@ -80,13 +80,16 @@ class ResetPage(BasePage):
             return m.adb.shell(command, serial, private=what)
 
         def work(job):
+            def aloud(text):
+                job.report(text)
+                wx.CallAfter(m.say, text)
             job.own_words = True                # after the order to erase, Escape comes too late, and the person must hear that
             if save:
                 saved = save_settings(raw, facts.name)
                 if not saved:
                     return False, reset.NOTHING + "Your accessibility settings could not be saved first. " + errors.DO + "try again, or turn off the check box for it."
                 job.report(f"Your accessibility settings are saved in {saved}")
-            job.result = reset.Reset(m.adb, serial, raw, private, lambda words: m.ask_code(job, words), job.report, job.stop).run(kind, card, facts)
+            job.result = reset.Reset(m.adb, serial, raw, private, lambda words: m.ask_code(job, words), job.report, job.stop, aloud).run(kind, card, facts)
             return job.result.ok, job.result.words
 
         def done(ok):

@@ -93,11 +93,12 @@ def question(facts: Facts, serial: str, kind: str, card: bool, saves: bool, othe
 
 class Reset:
     """One factory reset. raw(command) and private(command, what) talk to the device; private leaves nothing in the log.
-    ask_code(words) returns the PIN or password that the person types, or an empty string."""
+    ask_code(words) returns the PIN or password that the person types, or an empty string. say(text) is for what a person must hear at once."""
 
-    def __init__(self, adb, serial: str, raw, private, ask_code, report=None, stop=None):
+    def __init__(self, adb, serial: str, raw, private, ask_code, report=None, stop=None, say=None):
         self.adb, self.serial, self.raw, self.private, self.ask_code = adb, serial, raw, private, ask_code
         self.tell, self.stop = report or (lambda text: None), stop
+        self.say, self.message = say or self.tell, ""          # message: what Android itself shows over the erase page
 
     # ----- waiting -------------------------------------------------------------------------------------------------
 
@@ -141,7 +142,7 @@ class Reset:
         if self.stopped or why == FORBIDDEN:
             return Outcome(False, NOTHING + why)
         self.tell(f"The helper app could not start it. {why}")
-        self.tell("Now the program uses the erase page in the device's own settings.")
+        self.say("Now the program uses the erase page in the device's own settings.")
         by_page = self.with_page(facts)
         if not by_page:
             return Outcome(True, STARTED, True)
@@ -196,45 +197,55 @@ class Reset:
             r = self.raw(command)
             if looks_failed(r.code, r.out) or "Error" in r.out:
                 continue
-            why, last = self.walk(words)
-            if last:
+            why, presses, last = self.walk(words)
+            # "Nothing was erased" must be true. After a press only a device that stays proves it.
+            if why and presses and self.wait_for(False, GONE if self.message else GONE_BY_PAGE, True):
+                return ""
+            if last or presses:
                 break
-        if why and not self.stopped:
+        if why:
             self.raw("input keyevent KEYCODE_HOME")         # no erase page stays open for a finger that finds it by accident
         return why
 
     def walk(self, words: list) -> tuple:
-        """From the open page to the end. Returns (reason or "", True when no other way in is worth a try)."""
-        presses, blind, codes, before = 0, 0, 0, None
-        for _step in range(40):
+        """From the open page to the end. Returns (reason or "", how many buttons were pressed, True when no other way in is worth a try)."""
+        presses, blind, codes, waits, before, pressed = 0, 0, 0, 0, None, []
+        for _step in range(60):
             self.pause()
-            if self.stopped:                                # the last button may have been pressed already
-                if presses and self.wait_for(False, GONE_BY_PAGE, True):
-                    return "", True
-                self.raw("input keyevent KEYCODE_HOME")
-                return "Stopped.", True
+            if self.stopped:
+                return "Stopped.", presses, True
             if not self.here and self.wait_for(False, 0):
-                return "", True
+                return "", presses, True
             now = screen.parse(self.private(screen.READ, "read the erase page").out)
             if not now.items:
                 blind += 1
                 if blind > 5:
-                    return "The erase page could not be read. " + BY_HAND, bool(presses)
+                    return "The erase page could not be read. " + BY_HAND, presses, False
                 continue
-            locked = now.app == "com.android.systemui"
-            if locked or any("password" in i.kind for i in now.items):
+            blind, asks, system = 0, any("password" in i.kind for i in now.items), now.app == "com.android.systemui"
+            if system and presses and not asks:             # no lock screen: "Factory data reset, restarting", or "Verify that it's you" with a finger
+                words_now = ", ".join(i.name for i in now.items if i.name)[:200] or "please wait"
+                if words_now != self.message:
+                    self.say(f"The device says: {words_now}")
+                self.message, waits = words_now, waits + 1
+                if waits > 25:
+                    break
+                continue
+            self.message = ""
+            if system or asks:
                 if codes == 3:
-                    return "The PIN or password was wrong three times. " + errors.DO + "wait some minutes, because the device blocks more tries for a while.", True
+                    return "The PIN or password was wrong three times. " + errors.DO + "wait some minutes, because the device blocks more tries for a while.", presses, True
                 code = self.ask_code("This is not right. " if codes else "")
                 if not code:
-                    return "The device asks for its PIN or password, and none was given. " + errors.DO + "try again and type it, or erase the device on its own.", True
+                    return "The device asks for its PIN or password, and none was given. " + errors.DO + "try again and type it, or erase the device on its own.", presses, True
                 codes += 1
-                self.private(screen.unlock(code) if locked else "; ".join([*screen.type_text(code), "input keyevent KEYCODE_ENTER"]), "type the PIN or password")
+                self.private(screen.unlock(code) if system else "; ".join([*screen.type_text(code), "input keyevent KEYCODE_ENTER"]), "type the PIN or password")
                 before = None
                 continue
             button = pick(now, words)
             looks = [i.line for i in now.items]
-            if button and "not available" not in button.states and presses < 8:
+            if button and "not available" not in button.states and presses < 10 and pressed.count(looks) < 3:       # three times on the same screen: it does nothing
+                pressed.append(looks)
                 self.tell(f"Pressing {button.name}")
                 self.raw(screen.tap(button))
                 presses += 1
@@ -242,11 +253,9 @@ class Reset:
             elif looks != before and "settings" in now.app:
                 before = looks                              # the button waits further down, or can be used only at the end of the text
                 self.raw(screen.scroll(now, None, True))
-            elif presses and self.wait_for(False, GONE_BY_PAGE, True):          # the last button was the right one, and Android needs a moment
-                return "", True
             else:
                 break
-        return "The program did not find its way through the erase page of this device. " + BY_HAND, bool(presses)
+        return "The program did not find its way through the erase page of this device. " + BY_HAND, presses, False
 
     # ----- 3. test mode --------------------------------------------------------------------------------------------
 

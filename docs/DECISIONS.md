@@ -53,7 +53,7 @@
 51. **The factory reset uses a helper app first.** adb has no right to erase a device, and a tap on the device should not be needed. Android allows an app that is a device administrator to erase it, and a PC may make an app one. The app is in `helper`; it has no permissions and no screen.
 52. **Android's protection against theft is left alone.** The program neither removes nor skips the question for the former Google account or PIN. It says beforehand that the question will come.
 53. **A manager's No is final.** When an employer or school forbids the factory reset, the program does not try the other way.
-54. **On the device's own erase page the program presses only known buttons, only inside the settings app**, and at most eight. Otherwise it stops and says how to go on.
+54. **On the device's own erase page the program presses only known buttons, only inside the settings app**, at most ten, and at most three times on the same screen. Otherwise it stops and says how to go on.
 55. **Test mode is a choice, never the default.** It is the only way that keeps the device connected, but it leaves the device without a screen lock and without system updates. The PC cannot know who wants that.
 56. **Ctrl+Shift+E opens the page and erases nothing.** The one key that destroys data must not be hit by accident. The first control of the page is a choice, not the button.
 57. **After the order to erase, Escape comes too late.** The program then says what is true, not Stopped.

@@ -15,10 +15,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build:
-          - aosp-android-latest-release/aosp_cf_x86_64_only_phone-userdebug
-          - aosp-android14-gsi/aosp_cf_x86_64_phone-userdebug
-        way: [helper, page, test]
+        include:
+          - { way: helper, build: aosp-android-latest-release/aosp_cf_x86_64_only_phone-userdebug }
+          - { way: page, build: aosp-android-latest-release/aosp_cf_x86_64_only_phone-userdebug }
+          - { way: test, build: aosp-android-latest-release/aosp_cf_x86_64_only_phone-userdebug }
+          # The virtual phone with Android 14 lacks the storage area that its erase page and the test mode ask for.
+          - { way: helper, build: aosp-android14-gsi/aosp_cf_x86_64_phone-userdebug }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
