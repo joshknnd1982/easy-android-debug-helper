@@ -1,0 +1,34 @@
+name: Factory reset on a virtual phone
+
+on:
+  push:
+    branches: [factory-reset]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    name: ${{ matrix.build }}
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - aosp-android-latest-release/aosp_cf_x86_64_only_phone-userdebug
+          - aosp-android14-gsi/aosp_cf_x86_64_phone-userdebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash helper/build.sh "$RUNNER_TEMP/eraser.apk"
+      - run: bash tests/device/cuttlefish.sh "${{ matrix.build }}" "$RUNNER_TEMP/cf"
+      - name: Erase
+        run: |
+          export PATH="$RUNNER_TEMP/cf/bin:$PATH"; H=io.github.joshknnd1982.eadh.eraser
+          adb wait-for-device; adb shell 'getprop ro.build.version.release; getprop ro.build.version.sdk; getprop ro.frp.pst; ls -l /dev/block/by-name/ | grep -E "misc|frp"; settings get secure android_id; echo x > /sdcard/marker.txt; ls /sdcard; settings put global eadh_marker 1'
+          adb install -r "$RUNNER_TEMP/eraser.apk"; adb shell dpm set-active-admin --user 0 $H/.Admin; adb shell am broadcast -n $H/.Erase --es do erase; date
+          for i in $(seq 1 100); do s=$(timeout 5 adb shell 'echo $(getprop sys.boot_completed) $(settings get secure android_id) $(settings get global eadh_marker)' 2>&1 | tail -1); echo "$(date +%T) $(adb devices | sed -n 2p) | $s"; sleep 3; done | uniq -c -f1 | tail -60
+          adb shell 'ls /sdcard; pm list packages eadh; settings get secure android_id'
+      - if: always()
+        run: cd "$RUNNER_TEMP/cf" && tail -60 cuttlefish_runtime/kernel.log | cut -c1-200; tail -30 cuttlefish_runtime/launcher.log | cut -c1-300

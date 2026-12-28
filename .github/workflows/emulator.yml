@@ -2,7 +2,7 @@ name: Try on Android emulators
 
 on:
   push:
-    branches: [factory-reset]
+    branches: [none-now]
   workflow_dispatch:
 
 permissions:
