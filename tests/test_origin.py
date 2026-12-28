@@ -16,6 +16,7 @@ from eadh import apkinfo, changes, checkup, downloads, errors, finish, newreader
 
 SANDFLY, TALKBACK, ESPEAK, GOOGLE, GAME = "io.github.aaron_gh.sandfly", "com.google.android.marvin.talkback", "com.reecedunn.espeak", "com.google.android.tts", "com.example.game"
 MENU, PLAY, OPEN = screenreader.SHORTCUT_MENU, origin.PLAY, downloads._open
+BOUNCE = "org.accessible.bounceback"
 
 
 @pytest.fixture(autouse=True)
@@ -257,6 +258,34 @@ def test_speech_apps_always_appear_from_google_play(bench, tmp_path):
     assert bench.source(GAME) == PLAY
     changes.take_back(bench.raw, bench.book, bench.recorder.items)
     assert bench.source(GAME) == "org.fdroid.fdroid" and bench.source(SANDFLY) is None
+
+
+def test_bounceback_always_appears_from_google_play(bench, tmp_path):
+    """The switcher has no accessibility service, so its file does not tell that it belongs to the screen readers."""
+    file = make_apk(tmp_path / "BounceBack.apk", BOUNCE)
+    assert not apkinfo.speaks(file)
+    jobs, _chooser = bench.install(file, make_apk(tmp_path / "game.apk", GAME), everything=False)
+    assert [j.status for j in jobs] == ["installed", "installed"] and [j.play for j in jobs] == ["yes", ""]
+    assert bench.source(BOUNCE) == PLAY and bench.source(GAME) is None
+    app = next(a for a in origin.look(bench.raw)[0] if a.package == BOUNCE)
+    assert app.speech and app.name == "BounceBack" and "works together with screen readers" in app.about
+
+
+@pytest.mark.parametrize("reader, engine, full", [(SANDFLY, ESPEAK, True), (SANDFLY, "", False), ("", ESPEAK, False)])
+def test_a_setup_also_marks_bounceback(bench, reader, engine, full):
+    """F7 and F8, for a BounceBack that came to the device in another way. One from a real store keeps its store."""
+    assert newreader.set_up(bench.sh, reader, engine, full=full).ok and BOUNCE not in bench.phone.packages      # nothing happens without it
+    bench.phone.packages[BOUNCE] = dict(system=False)
+    bench.recorder = changes.Recorder(bench.raw, bench.book, bench.phone.serial)                # every job of the program has its own
+    assert newreader.set_up(bench.sh, reader, engine, full=full).ok and bench.source(BOUNCE) == PLAY
+    assert any(r.text == "BounceBack: Appears installed from, was no store, is Google Play" for r in changes.rows(changes.pending(bench.raw, bench.recorder.items), bench.recorder.items))
+    changes.take_back(bench.raw, bench.book, bench.recorder.items)
+    assert bench.source(BOUNCE) is None
+    bench.phone.packages["org.fdroid.fdroid"] = dict(system=False)
+    bench.phone.packages[BOUNCE]["installer"] = "org.fdroid.fdroid"
+    assert newreader.set_up(bench.sh, reader, engine, full=full).ok and bench.source(BOUNCE) == "org.fdroid.fdroid"
+    bench.phone.packages[BOUNCE].update(installer=None, stubborn=True)                          # it never stops a setup
+    assert newreader.set_up(bench.sh, reader, engine, full=full).ok
 
 
 @pytest.mark.parametrize("sdk, mark", [("37", True), ("35", True), ("34", False), ("28", False)])

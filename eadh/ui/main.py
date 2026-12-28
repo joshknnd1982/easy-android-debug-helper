@@ -511,8 +511,8 @@ class MainWindow(wx.Dialog):
                 self.tell("The device gave no list of apps. " + errors.NO_ANSWER)
                 return
             from ..rescue import ENGINE_NAMES
-            from ..screenreader import KNOWN_READERS
-            names = {**ENGINE_NAMES, **KNOWN_READERS}
+            from ..screenreader import COMPANIONS, KNOWN_READERS
+            names = {**ENGINE_NAMES, **COMPANIONS, **KNOWN_READERS}
             self.apps_cache[serial] = loaded
             mine, everything = ([(p, f"{names[p]}, {p}" if p in names else p) for p in loaded[k]] for k in ("mine", "all"))
             value = w.pick(self, "Choose an app", mine, self.say, list_label="Apps", start=self.last_package,
@@ -718,7 +718,7 @@ class MainWindow(wx.Dialog):
             self.say(f"{news} are on the device. Choose which screen reader and which speech engine you want to use together.")
         with w.Dialog(self, "Which screen reader and speech engine do you want to use together?" if several else "Set up a screen reader and speech engine", (620, 380)) as d:
             w.reading_box(d, d.box, "What happens", 90, 1, (f"{news} are on the device. Choose one of each. The others stay on the device, and with F8 you can choose again at any time.\n" if several else "") + "The device gets the screen reader and speech engine that you choose here. The screen reader is turned on and gets all the access it asks for, "
-                          "so you do not have to allow anything on the device. Both appear installed from Google Play when they name no store, for banking apps and others that ask for it. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
+                          "so you do not have to allow anything on the device. Both appear installed from Google Play when they name no store, and so does BounceBack if it is on the device, for banking apps and others that ask for it. A screen reader that is on now is turned off. If the new one does not start, the present one comes back.")
             reader = w.choice(d, d.box, "Screen reader", rows(readers, screenreader.reader_name, found["on"]), 1 if readers and readers[0] in fresh else 0)
             engine = w.choice(d, d.box, "Speech engine", rows(engines, newreader.engine_name, [found["engine"]]), 1 if engines and engines[0] in new else 0)
             volume = w.choice(d, d.box, "Holding both volume keys starts", ["The new screen reader, if you choose one above", "The same as now"] + [screenreader.reader_name(p) for p in menus], 2 if new & set(menus) else 0)

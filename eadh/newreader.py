@@ -179,6 +179,7 @@ def set_up(sh, reader: str = "", engine: str = "", start_app: bool = True, repor
     if hidden:
         r = sh(f"settings put global {HIDDEN_POLICY} 1")
         tell("Android's hidden functions are " + ("allowed for all apps." if not looks_failed(r.code, r.out) else "not allowed. " + r.why))
+    origin.mark_speech(sh, screenreader.BOUNCEBACK, tell)            # does nothing when it is not on the device
 
     if engine:
         name = engine_name(engine)

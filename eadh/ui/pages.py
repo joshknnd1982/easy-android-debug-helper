@@ -10,7 +10,7 @@ import wx
 
 from .. import changes, device, downloads, errors, log, origin, permissions, rescue, setup_help, sideload, speech, swap, tools_install
 from ..adb import Adb, find_platform_tools, looks_failed, sh_quote
-from ..screenreader import (KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
+from ..screenreader import (COMPANIONS, KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
                             is_reader, reader_name, start_shizuku)
 from . import widgets as w
 from .base import BasePage
@@ -638,7 +638,7 @@ class PermissionPage(BasePage):
 
     @staticmethod
     def app_name(package):
-        name = {**rescue.ENGINE_NAMES, **KNOWN_READERS}.get(package)
+        name = {**rescue.ENGINE_NAMES, **COMPANIONS, **KNOWN_READERS}.get(package)
         return f"{name}, {package}" if name else package
 
     def package(self):
@@ -764,7 +764,7 @@ class SideloadPage(BasePage):
         self.list = w.listbox(self, self.box, "Apps to install", ["The list is empty"], 170, 2)
         w.buttons(self, self.box, ("&Install all", self.on_run), ("&Remove the selected app from the list", self.remove), ("Empty the list", self.empty))
         self.options = [(flags, w.check(self, self.box, label, on)) for _key, label, flags, on in sideload.OPTIONS]
-        self.play = w.check(self, self.box, "Make all apps appear installed from Google Play. Screen readers and speech engines always do", self.main.settings["from_play"])
+        self.play = w.check(self, self.box, "Make all apps appear installed from Google Play. Screen readers, speech engines and BounceBack always do", self.main.settings["from_play"])
         self.play.Bind(wx.EVT_CHECKBOX, lambda e: self.keep_choice())
         self.after = w.check(self, self.box, "Afterwards, offer to set up new screen readers and speech engines", True)
         self.list.Bind(wx.EVT_KEY_DOWN, self.on_key)

@@ -143,7 +143,8 @@ def _started(sh, package: str, services: list) -> bool:
 
 class Chooser:
     """Which store the apps of one installation name. Screen readers and speech engines always appear installed from Google
-    Play, because a banking app may refuse to run beside one that did not come from a store. everything: all other apps too."""
+    Play, because a banking app may refuse to run beside one that did not come from a store. So do the apps that belong to
+    them, such as BounceBack. everything: all other apps too."""
 
     def __init__(self, sh, everything: bool = True, note=None):
         self.sh, self.everything, self.now, self.note = sh, everything, sources(sh), note or (lambda package: None)
@@ -169,7 +170,8 @@ class Chooser:
 
 
 def is_speech(package: str) -> bool:
-    return package in screenreader.KNOWN_READERS or package in rescue.ENGINE_NAMES or package == screenreader.SHORTCUT_MENU
+    """True for a known app that always appears installed from Google Play: a screen reader, a speech engine, or a companion of screen readers."""
+    return package in screenreader.KNOWN_READERS or package in rescue.ENGINE_NAMES or package in screenreader.COMPANIONS
 
 
 # ----- the page ----------------------------------------------------------------------------------------------------
@@ -179,7 +181,7 @@ class App:
     package: str
     name: str
     installer: str = None
-    speech: bool = False                # a screen reader or a speech engine
+    speech: bool = False                # a screen reader, a speech engine or a companion of screen readers
 
     @property
     def from_play(self) -> bool:
@@ -187,7 +189,7 @@ class App:
 
     @property
     def about(self) -> str:
-        kind = " It is a screen reader or a speech engine." if self.speech else ""
+        kind = " It works together with screen readers." if self.package in screenreader.COMPANIONS else " It is a screen reader or a speech engine." if self.speech else ""
         if self.from_play:
             return f"{self.name}, {self.package}. Other apps see it as installed from Google Play.{kind}"
         return (f"{self.name}, {self.package}. " + (f"Other apps see it as installed by {source_name(self.installer)}." if self.installer else "It names no store, as apps from a file do.")

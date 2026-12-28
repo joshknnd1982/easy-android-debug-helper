@@ -292,6 +292,7 @@ Apps that came with the device are not replaced this way.
 Some apps, above all banking apps, ask Android where other apps came from. They may refuse to run beside a screen reader or speech engine that came from a file. This program can make any app appear installed from Google Play.
 
 - **Screen readers and speech engines always get this** when you install them with this program, on the Sideload apps page or with one of adb's own install commands. F7 and F8 also do it for the ones that are on the device already, unless they came from another store.
+- **BounceBack always gets it too**, in the same ways. It is an app that switches from one screen reader to another.
 - **All other apps** get it too, as long as the check box on the Sideload apps page is on.
 - **Apps that are on the device already**: press **Ctrl+Shift+P**. The page lists the apps that you installed, and where each one appears to come from. Press Enter on one, or mark several with Space and press the button. Another button does it for all screen readers and speech engines at once.
 
@@ -335,6 +336,18 @@ Every permission in Android 17, 1569 in all, with cars and health data included,
 The search field looks in the explanations too. For example, braille finds the Bluetooth permission that a braille display needs. Ctrl+E also explains commands and access on the other pages.
 
 Choose an app to see which permissions it asks for and which it has. Grant or revoke one, or grant a whole list. **Which apps have this** shows every app on your device that has the selected permission, for example all apps that may use the microphone. The program can also read the extra permissions that only your device has.
+
+### Example: automatic switching in BounceBack
+
+[BounceBack](https://github.com/kayatli/BounceBack) switches from one screen reader to another. In its manual mode it needs no permission. For its automatic mode it needs one that only a PC can give: Write secure settings, in Android's words WRITE_SECURE_SETTINGS. It is a powerful permission, so give it only to a BounceBack from its maker.
+
+1. Install BounceBack, for example on the Sideload apps page, and connect the device.
+2. Press **Ctrl+4** for the Permissions page. Press Tab to the button Choose app, and press Space.
+3. Choose BounceBack in the list and press Enter. You are then in the list of the permissions that it asks for.
+4. Go to Write secure settings with the arrow keys and press **Enter**. You hear that it is granted.
+5. On the device, open BounceBack, go to the button Check permissions, and activate it.
+
+The button Revoke on the same page takes the permission away again. BounceBack is then in manual mode. Ctrl+Shift+Z takes it away too, together with all other changes.
 
 ## Device screen
 

@@ -10,7 +10,7 @@ from .list_view import list_view
 class OriginPage(BasePage):
     title = "Appear installed from Google Play"
     intro = "Banking apps and others can object to a screen reader, speech engine or other app that did not come from a store. Here you make it appear installed from Google Play."
-    HOW = ("Screen readers and speech engines that you install with this program get this by itself. This page is for apps that were on the device before, for apps that lost it, and to look at how it is.\n"
+    HOW = ("Screen readers, speech engines and the screen reader switcher BounceBack get this by themselves when you install them with this program. This page is for apps that were on the device before, for apps that lost it, and to look at how it is.\n"
            "Space marks an app in the list and takes the mark away again. The buttons work on the marked apps. Without marks, the selected app is meant.\n"
            "Android lets nobody change the name of the store later. So the app is installed once more over itself, from its own files on the device. Its data, settings and permissions stay. "
            "A screen reader or speech engine that is in use is started again, so speech stops for a moment.\n"

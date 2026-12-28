@@ -396,7 +396,7 @@ def pending(sh, items: dict) -> dict:
 
 
 def app_name(package: str) -> str:
-    return screenreader.KNOWN_READERS.get(package) or rescue.ENGINE_NAMES.get(package, package)
+    return screenreader.COMPANIONS.get(package) or screenreader.KNOWN_READERS.get(package) or rescue.ENGINE_NAMES.get(package, package)
 
 
 def _title(key: tuple) -> str:

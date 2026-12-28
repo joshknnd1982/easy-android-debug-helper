@@ -179,3 +179,29 @@ def test_debugging_off_with_the_key(window):  # noqa: F811
     press(window, ord("D"), ctrl=True, shift=True)
     finish(window)
     assert set(g.values()) == {"0"} and "not connected any more" in speech.spoken[-1]
+
+
+def test_bounceback_gets_its_permission_and_its_store(window, tmp_path):  # noqa: F811
+    """Its guide asks for one permission from a PC. It is no accessibility app, so the Permissions page is the place for it."""
+    bounce, secure = "org.accessible.bounceback", "android.permission.WRITE_SECURE_SETTINGS"
+    page = open_page(window, P.SideloadPage)
+    page.play.SetValue(False)
+    page.after.SetValue(False)
+    page.add([make_apk(tmp_path / "b.apk", bounce), make_apk(tmp_path / "g.apk", GAME)])
+    assert pump(lambda: len(page.jobs) == 2, 5)
+    page.on_run()
+    finish(window)
+    assert source(window, bounce) == PLAY and source(window, GAME) is None and "1 appears installed from Google Play" in speech.spoken[-1]
+    window.phone.packages[bounce]["requested"] = {secure, "android.permission.MODIFY_AUDIO_SETTINGS"}
+    page = open_page(window, P.PermissionPage)
+    assert page.app_name(bounce) == f"BounceBack, {bounce}"
+    page.set_app(bounce)
+    assert pump(lambda: page.reader is not None, 5)
+    row = [p["name"] for p in page.shown_now].index(secure)
+    page.list.choose(row)
+    pump()
+    assert page.list.text() == "Write secure settings, Not granted"
+    page.list.SetFocus()
+    press(window, wx.WXK_RETURN)
+    finish(window)
+    assert secure in window.phone.packages[bounce]["granted"] and pump(lambda: page.list.text(row) == "Write secure settings, Granted", 5)

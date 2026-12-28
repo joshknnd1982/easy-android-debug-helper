@@ -28,6 +28,8 @@ KNOWN_READERS = {
     "com.dianming.phoneapp": "Dianming",
 }
 SHORTCUT_MENU = "io.github.aaron_gh.shortcutmenu"       # no screen reader: a menu of accessibility functions for the volume keys
+BOUNCEBACK = "org.accessible.bounceback"                # no screen reader and no accessibility service: it switches from one screen reader to another
+COMPANIONS = {SHORTCUT_MENU: "Shortcut Menu", BOUNCEBACK: "BounceBack"}
 SHIZUKU = "moe.shizuku.privileged.api"
 SHIZUKU_PERMISSION = "moe.shizuku.manager.permission.API_V23"
 
@@ -201,7 +203,7 @@ def is_reader(component: str) -> bool:
 
 def reader_name(component: str) -> str:
     package = component.split("/")[0]
-    return "Shortcut Menu" if package == SHORTCUT_MENU else KNOWN_READERS.get(package, package)
+    return COMPANIONS.get(package) or KNOWN_READERS.get(package, package)
 
 
 def requested_permissions(dump: str) -> set:

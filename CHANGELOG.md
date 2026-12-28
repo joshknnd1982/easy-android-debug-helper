@@ -2,6 +2,12 @@
 
 What is new in each version, newest first.
 
+## 1.3.1, 2026-12-28
+
+- **New: BounceBack always appears installed from Google Play.** BounceBack is an app that switches from one screen reader to another. Before, it got this only while the check box for all apps was on. Now it gets it every time you install it with this program, as screen readers and speech engines do. F7 and F8 also do it for a BounceBack that is on the device already, unless it came from another store. How to test: on the Sideload apps page turn the check box Make all apps appear installed from Google Play off, add the BounceBack file, and press Install all. Then press Ctrl+Shift+P: the line of BounceBack says Google Play.
+- **Better: BounceBack and Shortcut Menu are called by their names** when you choose an app, and in the list of changes. How to test: with BounceBack on the device, press Ctrl+4 and then Choose app. One line says BounceBack.
+- **New in the read me: how to give BounceBack its permission** for automatic switching. The program could do this before; now the steps are written down, in the part Permissions. How to test: follow the steps there. In BounceBack, activate Check permissions. It says that automatic switching is ready.
+
 ## 1.3.0, 2026-12-27
 
 - **New: screen readers and speech engines that you install appear installed from Google Play.** This satisfies banking apps and others that ask which store an app came from. An app that looks deeper can still see that a PC started the installation; the read me says what this cannot do. It happens by itself, on the Sideload apps page, with adb's own install commands, and with F7 and F8 for apps that are on the device already. How to test: on the Sideload apps page add the file of a screen reader or speech engine, and press Install all. At the end you hear how many appear installed from Google Play. Then open your banking app.
