@@ -31,4 +31,7 @@ jobs:
           timeout 120 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
           python3 -u tests/device/try_reset.py ${{ matrix.way }}
       - if: always()
-        run: cd "$RUNNER_TEMP/cf" && for log in $(find -L . -name kernel.log | head -1); do grep -aiE "recovery|wip|erase|reboot|init: starting" "$log" | tail -60 | tr -cd '\11\12\40-\176' | cut -c1-200; done
+        run: |
+          cd "$RUNNER_TEMP/cf"
+          log=$(find -L . -name kernel.log | head -1)
+          grep -aiE "recovery|wip|erase|reboot" "$log" | tail -60 | tr -cd '\11\12\40-\176' | cut -c1-200

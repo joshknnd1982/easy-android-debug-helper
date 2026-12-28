@@ -323,6 +323,10 @@ def pick(now: screen.Screen, words: list):
         for i in can:
             if i.name.casefold() == word or i.name.casefold().startswith(word + ", "):
                 return i
+    for word in words:                      # Android 8 to 11 hide the row behind another: Advanced, Reset options, Multiple users
+        for i in can:
+            if word in i.name.casefold().split(", ")[1:]:
+                return i
     return None
 
 

@@ -164,6 +164,20 @@ def test_the_next_way_in_when_the_first_leads_nowhere():
     assert c.run().started and len(c.ran("input tap")) == 2
 
 
+def test_reset_options_hidden_behind_advanced():
+    """The page System of a real Android 11 emulator."""
+    def rows(*names):
+        return "".join(f'<node class="android.widget.LinearLayout" package="{SETTINGS}" clickable="true" enabled="true" bounds="[0,{80 * n}][320,{80 * n + 70}]"><node text="{title}" class="android.widget.TextView" package="{SETTINGS}" '
+                       f'enabled="true" bounds="[72,{80 * n + 5}][300,{80 * n + 30}]"/><node text="{more}" class="android.widget.TextView" package="{SETTINGS}" enabled="true" bounds="[72,{80 * n + 35}][300,{80 * n + 60}]"/></node>'
+                       for n, (title, more) in enumerate(names, 1))
+    def page(*names):
+        return f'<?xml version="1.0"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" package="{SETTINGS}" bounds="[0,0][320,640]">{rows(*names)}</node></hierarchy>'
+    top = [("Languages\u00a0&amp; input", "Gboard"), ("Date &amp; time", "GMT+00:00"), ("Backup", "Off")]
+    c = Case(eraser="deaf", starts={"SystemDashboard": page(*top, ("Advanced", "Reset options, Multiple users, System update"))},
+             after_input=pages(page(*top, ("Reset options", "Network, apps, or device can be reset"), ("System update", "")), page(("Reset Wi-Fi, mobile &amp; Bluetooth", ""), ("Erase all data (factory reset)", "")), view(("Erase all data", "")), view(("Erase all data", ""))))
+    assert c.run().started and [t for t in c.told if t.startswith("Pressing")][0].startswith("Pressing Advanced") and len(c.ran("input tap")) == 5
+
+
 def test_a_tv():
     c = Case(eraser="deaf", starts={"TV_OEM_LINK": view(("Cancel", ""), ("Go on", 'resource-id="com.android.tv.settings:id/positive_button"'), app="com.android.tv.settings")},
              after_input=pages(view(("Go on", 'resource-id="com.android.tv.settings:id/positive_button"'), app="com.android.tv.settings")))
