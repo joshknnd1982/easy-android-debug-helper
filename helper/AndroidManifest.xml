@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tiny app that Easy Android Debug Helper puts on a device for a factory reset, and only for that. See README.md here. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.joshknnd1982.eadh.eraser">
+    <application android:label="Easy Android Debug Helper, factory reset" android:allowBackup="false" android:hasCode="true">
+        <!-- Only Android itself may call this one. -->
+        <receiver android:name=".Admin" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+        <!-- Only adb and Android itself hold this permission. No other app on the device can start an erase. -->
+        <receiver android:name=".Erase" android:permission="android.permission.MANAGE_DEVICE_ADMINS" android:exported="true" />
+    </application>
+</manifest>
