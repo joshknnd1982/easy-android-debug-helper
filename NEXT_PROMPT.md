@@ -2,39 +2,41 @@
 
 - Written: 2026-12-28, by Claude Code (Opus 5.6)
 - Project: Easy Android Debug Helper, `C:\Users\<you>\OneDrive\dev\androidhelper`, https://github.com/joshknnd1982/easy-android-debug-helper
-- Status: version 1.3.1 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.3.1 (made from commit 1862045). There is one branch with everything in it: main.
+- Status: version 1.4.0 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.4.0 (made from commit 285dc4a). There is one branch with everything in it: main.
 
 ## Where we are
 
-The program is finished as `claude.md` asks (r1 to r8), with everything the owner added later. The last request, in 1.3.1: the owner sent the guide of BounceBack (https://github.com/kayatli/BounceBack/blob/main/GUIDE.md), an app that switches between screen readers. Is its permission in the program, and does it always appear installed from Google Play?
+The program is finished as `claude.md` asks (r1 to r8), with everything the owner added later. The last request, in 1.4.0: factory reset an Android device from the PC, as automated and hands-off as possible.
 
 ## Done
 
-- 36 pages, 538 commands, 1569 permissions with an explanation each, 64 kinds of access, 311 known built-in apps, more than 100 known errors.
-- The permission of BounceBack, WRITE_SECURE_SETTINGS, was there already. The Permissions page (Ctrl+4) gives and takes it. Nothing was added for it, only steps in the README. Its manual mode needs no permission.
-- New in 1.3.1: BounceBack (`org.accessible.bounceback`) always appears installed from Google Play: on the Sideload apps page also without the check box, with adb's own install commands, and with F7 and F8 when it is on the device already. See `COMPANIONS` in `eadh/screenreader.py`.
-- Also audited: the guide of the screen reader SandFly 27.0. All permissions it asks for from a PC (DUMP, MANAGE_ONGOING_CALLS, RECEIVE_SENSITIVE_NOTIFICATIONS, WRITE_SECURE_SETTINGS) are given by Turn on everything.
-- Public repository with issues on, and the full releases 1.0.0, 1.0.1, 1.1.0, 1.2.0, 1.3.0 and 1.3.1. There were no open issues on 2026-12-28.
+- 37 pages, 538 commands, 1569 permissions with an explanation each, 64 kinds of access, 311 known built-in apps, more than 100 known errors.
+- New page Factory reset (Ctrl+Shift+E opens it, nothing more): `eadh/reset.py`, `eadh/ui/reset_page.py`. One button, one question. First a helper app that is a device administrator (`helper`, built by the workflow "Make the helper app", kept as `eadh/assets/helper/eraser.apk`), then the erase page of the device's own settings, operated by the program. Test mode is a choice.
+- The accessibility settings are saved first. The page says how to start speech in the first setup, for each kind of device.
+- Corrected: the old command for the device's own erase screen used a name that no tested Android version has.
+- Public repository with issues on, and the full releases 1.0.0 to 1.4.0. There were no open issues on 2026-12-28.
 
 ## Run for this version
 
-- `python tests/run_all.py`: all 11 parts passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64. On GitHub 372 engine tests passed; on the owner's PC 359 passed and 13 were skipped. The real key presses passed on GitHub's three machines.
-- The new tests for BounceBack were also run against the code of 1.3.0, where they fail, as they should.
+- `python tests/run_all.py`: all 12 parts passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64. The real key presses passed on GitHub's three machines.
+- A real erase of Google's virtual phones with the program's own code (`tests/device`, GitHub workflow "Factory reset on a virtual phone", started by hand): Android 14 and Android 17 with the helper app; Android 17 also with the erase page and with test mode. Everything was gone each time. `docs/TESTING.md` has the details.
+- On emulators with Android 7 to 16 the helper app installs, becomes administrator and can be removed.
+- The two tests that only the named device is erased were also run with the safety check taken out: they fail then, as they should.
 - `python release/check_install.py` on Windows Server 2022, Windows Server 2025 and Windows 11 on ARM64: installing, using, updating and removing: all passed.
-- The installer was downloaded from the release again. Its checksum is the published one. It updated the owner's PC from 1.3.0 to 1.3.1 in `C:\Program Files\Easy Android Debug Helper` (for all users). The installed program opened all 36 pages in its self-test.
+- The installer was downloaded from the release again. Its checksum is the published one. It updated the owner's PC from 1.3.1 to 1.4.0 in `C:\Program Files\Easy Android Debug Helper` (for all users). The installed program opened all 37 pages in its self-test and found the helper app in itself.
 
 ## Not done, not tested
 
 - Nothing was tried on a real Android device. The owner has none. Reports will come as GitHub issues.
-- The real file of BounceBack was not downloaded or installed. Its package name and permissions were read from its source code on GitHub.
-- Most in need of a real device: installing a running screen reader over itself (how long is it silent, does it start again); replacing a newer app; whether a banking app is satisfied; whether makers such as Xiaomi or Samsung keep the name of the store; turning debugging off with a cable and with Wi-Fi.
-- From earlier versions: uninstalling bloatware and putting it back; F3 and the reset of a screen reader's own settings; F7 and then Ctrl+Shift+Z; that a tap from the PC works while a screen reader with explore by touch is on.
-- Known limits, told in the README: Android also notes that a PC started the installation; an app that updates itself changes its source; some banking apps refuse to run while USB debugging is on.
+- Most in need of a real device: whether Samsung, Xiaomi, Amazon and TV makers let the helper app erase the device; what their own erase pages are called, because the program knows only Android's own names and some English ones; Identity Check with a finger; starting speech in the first setup.
+- The window of the program was not connected to a virtual phone. The trial used the same reset code on Linux, without the window.
+- On Android 8 to 11 the erase page is found only in English, because those versions do not tell the words of their language. The helper app does not need words.
+- From earlier versions: installing a running screen reader over itself; replacing a newer app; whether a banking app is satisfied; turning debugging off with a cable and with Wi-Fi; uninstalling bloatware and putting it back; F3; F7 and then Ctrl+Shift+Z; that a tap from the PC works while a screen reader with explore by touch is on.
 - Speech through JAWS was not heard; JAWS is not on the owner's PC. Windows 10 itself was not tested, only Windows 11 and Windows Server.
 
 ## Decided without asking
 
-See `docs/DECISIONS.md`, number 50 for this version: F7 and F8 do not give BounceBack its permission by themselves, because its own guide calls the permission optional.
+See `docs/DECISIONS.md`, numbers 51 to 58: the helper app comes first; Android's protection against theft is left alone; a manager's No is final; test mode is a choice; the key only opens the page; the accessibility settings are saved by themselves.
 
 ## A trap for tests
 
@@ -42,12 +44,12 @@ Tests outside the folder `tests` do not load `tests/conftest.py`, and then use t
 
 ## Needs the owner
 
-- Nothing now. Helpful: ask testers with a phone, a TV and a Fire TV to install a screen reader, a speech engine and BounceBack from files, to try Ctrl+Shift+P, Ctrl+Shift+D, F7, F8, F9 and Ctrl+Shift+Z, to open their banking app, and to open an issue with the result.
+- Nothing now. Helpful: ask a tester with a phone that may be erased to try the page Factory reset, and to say which way was used (F6 shows it) and whether speech started in the first setup.
 - The branch `permission-words` on GitHub and its folder `.claude/worktrees/permission-words` are fully contained in main. They can be deleted when the owner says so.
 
 ## Next step
 
-Answer the first issues from real devices. Recommended: Claude Opus 5.6 with high effort, because device problems need careful reading of Android's source code and one wrong command can silence a phone.
+Answer the first issues from real devices. Recommended: Claude Opus 5.6 with high effort, because device problems need careful reading of Android's source code and one wrong command can silence or erase a phone.
 
 ## Prompt for a new session
 
