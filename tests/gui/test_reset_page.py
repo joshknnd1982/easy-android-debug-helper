@@ -129,14 +129,16 @@ def test_the_device_leaves_while_the_question_is_open(window):  # noqa: F811
     assert not other.erased and not window.phone.erased and not [c for c in other.log + window.phone.log if "set-active-admin" in c]
 
 
-def test_another_device_is_chosen_while_it_works(window):  # noqa: F811
-    other = FakePhone("PHONE2")
+def test_another_device_is_chosen_while_it_works(window, monkeypatch):  # noqa: F811
+    other, real = FakePhone("PHONE2"), reset_page.save_settings
     window.adb.phones.append(other)
     window.set_devices(window.adb.devices(), NOTHING_USB)
+
+    def save(sh, name):                                     # the first thing the job does
+        window.serial = window.job.serial = "PHONE2"
+        return real(sh, name)
+    monkeypatch.setattr(reset_page, "save_settings", save)
     start(window)
-    window.serial = "PHONE2"
-    if window.job:
-        window.job.serial = "PHONE2"
     finish(window)
     assert window.phone.erased == 1 and not other.erased and not [c for c in other.log if "eraser" in c]
 
