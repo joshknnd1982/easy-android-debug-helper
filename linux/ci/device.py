@@ -20,6 +20,7 @@ desk.accessible()
 os.makedirs(folder + "/home/.android")                      # the emulator knows this key already, as a phone that was asked before
 for file in glob.glob(os.path.expanduser("~/.android/adbkey*")):
     shutil.copy(file, folder + "/home/.android/")
+shutil.copytree(folder + "/home/.android", folder + "/second/home/.android")
 shutil.copy(apps + "/small test app.apk", folder + "/small test app.apk")
 
 
@@ -190,6 +191,20 @@ ok, new = said(lambda: key("y"), "removed|uninstalled|Uninstalled|gone", 90)
 r.check("the app is removed", desk.wait(lambda: APP not in sh("pm list packages " + APP), 20), (new, sh("pm list packages " + APP)))
 
 r.note("everything it said", "\n        ".join(p.said()))
+key("ctrl+q")
+r.check("it closes", desk.wait(lambda: p.process.poll() is not None, 15))
+bad = [x for x in p.log().splitlines() if "UNCAUGHT" in x or " ERROR " in x]
+r.check("no error in its log", not bad, bad)
+
+print("--- the second entry of the menu: Android speech rescue")
+p = used.start(folder + "/second", r, program, "--rescue-speech")
+r.check("the rescue starts without a key", desk.wait(lambda: any("Speech rescue" in s for s in p.said()), 60), p.said())
+time.sleep(20)
+ok, new = said(lambda: key("F2"), "emulator")
+r.check("and comes to its end", ok and "Running" not in " ".join(new), new)
+print("        it said:", p.said())
+print("        " + text_of("Command output").replace("\n", "\n        "))
+print("        the device's speech engine now:", sh("settings get secure tts_default_synth"))
 key("ctrl+q")
 r.check("it closes", desk.wait(lambda: p.process.poll() is not None, 15))
 bad = [x for x in p.log().splitlines() if "UNCAUGHT" in x or " ERROR " in x]
