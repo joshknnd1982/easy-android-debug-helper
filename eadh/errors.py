@@ -9,6 +9,8 @@ import re
 import zipfile
 from dataclasses import dataclass
 
+from .system import LINUX, either
+
 DO = "What you can do: "
 
 ALLOW = ("Unlock the device. It asks Allow USB debugging. With a screen reader, swipe right to Always allow from this computer and double tap, "
@@ -25,7 +27,7 @@ FREE = "Delete files or apps you do not need. [Free space by trimming all caches
 UNLOCK_BOOT = ("Unlocking the bootloader would allow it, but that deletes everything on the device, and many makers do not permit it. "
                "Without that, use the maker's own update or repair program.")
 SDK = "It is part of the Android SDK. Install Android Studio, or Google's command line tools, then start this program again."
-JAVA = "Install a newer Java, for example Microsoft Build of OpenJDK or Eclipse Temurin, then start this program again."
+JAVA = "Install a newer Java, for example " + either("Microsoft Build of OpenJDK or Eclipse Temurin", "OpenJDK from your system's own programs") + ", then start this program again."
 STAGE = "Restart the device and try again. If it goes on, restart the PC too."
 
 # (what the tools write, what it means, what a person can do). The first one that fits is used, so the special ones come first.
@@ -44,7 +46,7 @@ KNOWN = [
      "Check the spelling. The Permissions page has the names, and its button for the device's own permissions lists what this device knows."),
 
     # ----- Windows' installer, before Android's words for the same thing
-    (r"No package found matching|No applicable installer|Failed when (?:opening|searching) source|0x8a15", "Windows could not get this program from its store of programs.", "Check the internet connection and try again. Or download it from the maker's own web page, for scrcpy github.com/Genymobile/scrcpy."),
+    (r"No package found matching|No applicable installer|Failed when (?:opening|searching) source|0x8a15", either("Windows could not get this program from its store of programs.", "The system could not get this program."), "Check the internet connection and try again. Or download it from the maker's own web page, for scrcpy github.com/Genymobile/scrcpy."),
 
     # ----- installing and removing
     (r"INSTALL_FAILED_ALREADY_EXISTS", "The app is already installed.", "Nothing more is needed. To install it fresh, uninstall it first."),
@@ -102,9 +104,10 @@ KNOWN = [
     (r"adb server version \(\d+\) doesn't match", "Another program on this PC uses a different version of adb, and the two disturb each other.",
      "Close the other program, for example Android Studio, a phone maker's suite or an emulator. Then use [Stop adb's server] and press F5."),
     (r"failed to start daemon|could not start server|cannot connect to daemon|could not read ok from ADB Server|daemon still not running|failed to check server version|Could not start adb server",
-     "adb's helper program on this PC did not start.", "Close other programs that use Android devices, for example Android Studio or a phone maker's suite, then press F5. If it goes on, restart the PC, and allow adb.exe in your virus scanner and firewall."),
-    (r"insufficient permissions for device|no permissions|LIBUSB_ERROR", "Windows has a driver problem with this device.",
-     "Install the phone maker's USB driver, or Google's USB driver from Windows Update under optional updates. Then plug the device in again. Wi-Fi debugging needs no driver."),
+     "adb's helper program on this PC did not start.", "Close other programs that use Android devices, for example Android Studio or a phone maker's suite, then press F5. If it goes on, restart the PC, and " + either("allow adb.exe in your virus scanner and firewall.", "allow port 5037 inside this PC in your firewall.")),
+    (r"insufficient permissions for device|no permissions|LIBUSB_ERROR", either("Windows has a driver problem with this device.", "Linux does not let you use this device over USB."),
+     either("Install the phone maker's USB driver, or Google's USB driver from Windows Update under optional updates. Then plug the device in again. Wi-Fi debugging needs no driver.",
+           "Unplug the device, unlock it, and plug it in again while you are logged in at this PC. Linux with systemd 258 or later, such as Sona Linux, then allows it by itself. An older Linux needs its package with the USB rules, the udev rules, for Android devices. Wi-Fi debugging needs no such rule.")),
     (r"protocol fault|Wrong password or connection was dropped|Unable to start pairing client|No pairing code provided",
      "Pairing failed. The code and the pairing address change every time.",
      "On the device, open Pair device with pairing code again, leave it open, and type the new code. The button Find devices on the network fills in the new address."),
@@ -120,7 +123,7 @@ KNOWN = [
     (r"invalid port|bad port|Invalid port number", "This is not a valid port number.", "Use a number from 1024 to 65535, for example 5555."),
     (r"timeout expired while waiting for device", "The device did not come back in time.", RECONNECT),
     (r"waiting for (?:any )?device", "Fastboot waits for a device in bootloader mode and has found none.",
-     "Press Escape to stop. Restart the device with [Restart to the bootloader (fastboot)]. If it is there already, its USB driver is missing: install the phone maker's driver."),
+     "Press Escape to stop. Restart the device with [Restart to the bootloader (fastboot)]. If it is there already, " + either("its USB driver is missing: install the phone maker's driver.", "Linux may not let you use it over USB: unplug it and plug it in again.")),
     (r"took too long and was stopped|timed out after|Remove user \d+ timed out", "The device did not finish this in time.", AGAIN),
     (r"^(?:adb(?:\.exe)?: )?error: closed|connection reset|Connection was closed|read response from server|write failure during connection|no response: |failed to read copy response|connect error for|forcibly closed|\(100(?:53|54)\)",
      "The connection to the device broke while it worked.", RECONNECT + " Try another cable or USB port if it happens often."),
@@ -199,13 +202,13 @@ KNOWN = [
     # ----- tools on the PC
     (r"UnsupportedClassVersion|class file version", "The Java on this PC is too old for this tool.", JAVA),
     (r"JAVA_HOME|'java' is not recognized|Unable to locate a Java|no 'java' command", "This tool needs Java, and this PC has none.", JAVA),
-    (r"not in the correct format|not a valid Win32|WinError (?:193|216)\b", "This tool was made for another kind of Windows PC, or its file is damaged.", "Install the tools again with the button Install or update Android tools on the Device and setup page."),
+    (r"not in the correct format|not a valid Win32|WinError (?:193|216)\b|Exec format error|cannot execute binary|dynamically linked executable", either("This tool was made for another kind of Windows PC, or its file is damaged.", "This tool was made for another kind of PC, or its file is damaged."), "Install the tools again with the button Install or update Android tools on the Device and setup page."),
     (r"Audio disabled|audio capture (?:is )?not supported|before Android 11", "This device cannot send its sound to the PC. That needs Android 11 or later.", "Use a Bluetooth or cable connection for the sound."),
-    (r"does not match the client|unrecognized option|unknown option -- ", "The tool on this PC has another version than this command needs.", "Update it: use [Install scrcpy] again for scrcpy, or Install or update Android tools on the Device and setup page for adb."),
+    (r"does not match the client|unrecognized option|unknown option -- ", "The tool on this PC has another version than this command needs.", either("Update it: use [Install scrcpy] again for scrcpy, or Install or update Android tools on the Device and setup page for adb.", "Update it: a newer package of this program brings newer tools. A tool from your system's own programs is updated together with the system.")),
     (r"Server connection failed|Could not (?:open|configure).*codec|Encoding error|MediaCodec", "The device could not send its screen or sound.", "Unlock the device and try again. If it goes on, choose a smaller picture size, because some devices cannot send the full one."),
     (r"[Ii]nstaller hash does not match|does not match Google's checksum", "The downloaded file is not the one that was expected, so it was not installed.", "Try again later. If it goes on, another program or the network changes downloads: try another network."),
     (r"Cannot find AVD|Unknown AVD", "There is no emulator with this name on this PC.", "[List Android emulators on this PC] tells the names."),
-    (r"requires hardware acceleration|HAXM|WHPX|[Hh]ypervisor", "This PC's processor feature for emulators is off.", "Turn on Windows Hypervisor Platform in Windows Features, and virtualization in the PC's setup. Then restart the PC."),
+    (r"requires hardware acceleration|HAXM|WHPX|[Hh]ypervisor|/dev/kvm", "This PC's processor feature for emulators is off.", either("Turn on Windows Hypervisor Platform in Windows Features, and virtualization in the PC's setup. Then restart the PC.", "Turn on virtualization in the PC's setup, and be sure that your user may use KVM, the file /dev/kvm. Then restart the PC.")),
     (r"Failed to find package|IO exception while downloading|[Ll]icen[sc]es? .*not (?:been )?accepted", "The Android SDK did not install this package.", "Check the name with [List Android SDK packages], check the internet connection, and accept the licenses in a command window with sdkmanager --licenses."),
     (r"unknown subcommand", "The tool on this PC does not know this command.", "Check the spelling of the first word after the tool's name. Without any words, the tool lists what it can do."),
     (r"file is not a database|unable to open database", "This file is not a database that can be read.", "Copy the database from the device again and choose the copy."),
@@ -238,28 +241,29 @@ CODES = {
     255: ("The connection to the device broke, or the device refused the command.", RECONNECT),
     3221225477: ("The tool on this PC stopped with an error of its own.", "Install the tools again with the button Install or update Android tools on the Device and setup page."),
     3221225781: ("A file that this tool needs is missing on this PC.", "Install the tools again with the button Install or update Android tools on the Device and setup page."),
-    3221225794: ("Windows could not start the tool.", "Restart the PC. If it goes on, allow the tool in your virus scanner."),
+    3221225794: (either("Windows could not start the tool.", "Linux could not start the tool."), "Restart the PC. If it goes on, " + either("allow the tool in your virus scanner.", "install the tool again.")),
 }
 CODES[-1073741819], CODES[-1073741515], CODES[-1073741502] = CODES[3221225477], CODES[3221225781], CODES[3221225794]
 
-# Errors of Windows itself, by their number.
+# Errors of Windows itself, by their number. ERRNO below leads to them from the numbers of Linux.
 WINDOWS = {
     2: ("The file or program does not exist.", "Choose it again with the button Choose file. If it is one of Android's tools, install the tools again on the Device and setup page."),
     3: ("The folder does not exist.", "Choose another folder. If it is on a USB stick or a network drive, connect that first."),
-    5: ("Windows did not allow it.", "Choose a folder of your own, for example Documents. If it goes on, allow this program in your virus scanner, also under Controlled folder access."),
+    5: (either("Windows did not allow it.", "Linux did not allow it."), "Choose a folder of your own, for example Documents." + either(" If it goes on, allow this program in your virus scanner, also under Controlled folder access.", "")),
     19: ("The disk is protected against writing.", "Choose a folder on another disk."),
     32: ("Another program uses this file.", "Close the program that has the file open, then try again."),
     39: ("The disk is full.", "Free space on this PC or choose another disk."),
     112: ("The disk is full.", "Free space on this PC or choose another disk."),
-    123: ("The name has signs that Windows does not allow.", "Use a name without the signs : * ? \" < > and |."),
-    193: ("This program does not run on this kind of Windows PC.", "Install the tools again with the button Install or update Android tools on the Device and setup page."),
+    123: (either("The name has signs that Windows does not allow.", "The name has signs that this disk does not allow."), "Use a name without the signs : * ? \" < > and |."),
+    193: (either("This program does not run on this kind of Windows PC.", "This program does not run on this kind of PC."), "Install the tools again with the button Install or update Android tools on the Device and setup page."),
     206: ("The name of the file or folder is too long.", "Use a shorter name, or a folder closer to the top of the disk."),
-    216: ("This program does not run on this kind of Windows PC.", "Install the tools again with the button Install or update Android tools on the Device and setup page."),
+    216: (either("This program does not run on this kind of Windows PC.", "This program does not run on this kind of PC."), "Install the tools again with the button Install or update Android tools on the Device and setup page."),
     225: ("Your virus scanner blocked the file.", "Be sure that the file is safe, then allow it in the virus scanner."),
     1260: ("A rule of this PC's administrator blocks this program.", "Ask the person who manages this PC."),
 }
+ERRNO = {8: 193, 16: 32, 26: 32, 28: 112, 30: 19, 36: 206, 122: 112} if LINUX else {28: 112}         # wrong kind of program, in use, disk full, write protected, name too long
 
-TOOLS = {"adb": "adb", "fastboot": "Fastboot", "scrcpy": "scrcpy", "winget": "Windows' program installer", "shell": "The device"}
+TOOLS = {"adb": "adb", "fastboot": "Fastboot", "scrcpy": "scrcpy", "winget": either("Windows' program installer", "The program installer"), "shell": "The device"}
 WAITING = re.compile(r"waiting for (?:any )?device", re.I)
 ERROR_LINE = re.compile(r"error|fail|exception|cannot|can't|could ?n[o']t|unable|invalid|unknown|denied|refused|not ", re.I)
 REPORT = "If it goes on, the button Save problem report at the bottom of the window makes a file for the maker of this program."
@@ -382,7 +386,7 @@ def on_lines(text: str) -> str:
 
 
 def of_exception(e: BaseException) -> str:
-    """An error inside this program or from Windows."""
+    """An error inside this program or from the system."""
     number = getattr(e, "winerror", None)
     if number in WINDOWS:
         return str(Problem(*WINDOWS[number]))
@@ -397,12 +401,12 @@ def of_exception(e: BaseException) -> str:
     if isinstance(e, OSError):
         if isinstance(status, int) and status >= 400:
             return str(Problem(f"The web server refused the download with the number {status}.", "Try again later. If it goes on, the address may have changed: get the newest version of this program."))
+        if getattr(e, "errno", None) in ERRNO:
+            return str(Problem(*WINDOWS[ERRNO[e.errno]]))
         if re.search(r"CERTIFICATE|SSL", text):
             return str(Problem("The secure connection to the web server failed.", "Check that the date and time of this PC are right. A company network or a virus scanner can also disturb it: try another network."))
-        if isinstance(e, TimeoutError) or re.search(r"getaddrinfo|timed out|100(?:51|54|60|61|65)|1100[1-4]|unreachable|refused|reset", text, re.I):
+        if isinstance(e, TimeoutError) or re.search(r"getaddrinfo|timed out|100(?:51|54|60|61|65)|1100[1-4]|unreachable|refused|reset|name resolution|not known|no route", text, re.I):
             return str(Problem("This PC could not reach the web server.", "Check the internet connection, turn off a VPN, and try again."))
-        if getattr(e, "errno", None) == 28:
-            return str(Problem(*WINDOWS[112]))
     line = said(text) or type(e).__name__
     return str(Problem(f"This program itself had a problem: {line}.", "Try once more. " + REPORT, False))
 
@@ -412,9 +416,9 @@ def not_installed(tool: str) -> str:
     if tool in ("adb", "fastboot", "etc1tool", "hprof-conv", "sqlite3", "mke2fs", "make_f2fs"):         # all come with Google's platform tools
         return str(Problem(f"{tool} is not installed on this PC.", "Press the button Install or update Android tools on the Device and setup page."))
     if tool == "scrcpy":
-        return str(Problem("scrcpy is not installed on this PC.", _tidy("[Install scrcpy] installs it.")))
+        return str(Problem("scrcpy is not installed on this PC.", either(_tidy("[Install scrcpy] installs it."), "Install scrcpy from your system's own programs, then start this program again.")))
     if tool == "winget":
-        return str(Problem("Windows' program installer, winget, is not on this PC.", "Install App Installer from the Microsoft Store. Or download the program from its maker's own web page."))
+        return str(Problem(either("Windows' program installer, winget, is not on this PC.", "This program installer is only for Windows."), either("Install App Installer from the Microsoft Store.", "Install the program from your system's own programs.") + " Or download the program from its maker's own web page."))
     return str(Problem(f"{tool} is not installed on this PC.", SDK))
 
 

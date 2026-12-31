@@ -36,11 +36,12 @@ def run(line):
 
 
 if __name__ == "__main__":
-    # comtypes writes a helper file at its first use. Made here once, so that the parts do not all write it at the same time.
-    subprocess.run([sys.executable, "-c", "from comtypes.client import GetModule; GetModule('oleacc.dll')"], check=True)
+    if sys.platform == "win32":     # comtypes writes a helper file at its first use. Made here once, so that the parts do not all write it at the same time.
+        subprocess.run([sys.executable, "-c", "from comtypes.client import GetModule; GetModule('oleacc.dll')"], check=True)
+    parts = dict(list(PARTS.items())[int(sys.argv[1]) - 1::int(sys.argv[2])] if len(sys.argv) == 3 else PARTS)          # 2 3: the second of three shares, on another machine
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
-        for name, (code, text) in zip(PARTS, pool.map(run, PARTS.values())):
+        for name, (code, text) in zip(parts, pool.map(run, parts.values())):
             print(f"--- {name}: {'passed' if code == 0 else 'FAILED'}\n{text if code else text.splitlines()[-1] if text else ''}")
             bad += code != 0
     sys.exit(1 if bad else 0)

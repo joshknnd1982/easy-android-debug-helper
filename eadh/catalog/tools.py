@@ -1,3 +1,4 @@
+from ..system import LINUX
 from .access import onoff
 from .core import CH, C, Command, F, FOLDER, H, N, OPEN, PKG, Page, Param, RAW, REMOTE, SAVE, T
 
@@ -192,6 +193,7 @@ PAGES = [
         X("scrcpy", "Use this PC's keyboard as the phone's keyboard", "--no-video --no-audio --keyboard=uhid --mouse=disabled", "The phone sees a real keyboard, so screen reader keyboard commands work. Keep the scrcpy window in front. Runs until you press Stop.", long=True),
         X("scrcpy", "Record screen and sound to a file", "--no-window --time-limit={seconds} --record={save}", "Android 11 and later for sound.", N("seconds", "Seconds", 30), SAVE("save", "Save as", "phone.mp4"), long=True),
         X("scrcpy", "Show scrcpy's version", "--version"),
+        X("scrcpy", "Install scrcpy", "--version", "The package for Sona Linux and NixOS has scrcpy inside, so there is nothing to install: this command shows its version. On another Linux, install scrcpy from the system's own programs.") if LINUX else
         X("winget", "Install scrcpy", "install --exact --id Genymobile.scrcpy --accept-source-agreements --accept-package-agreements", "Free and open source, from Windows' own app installer.", warn="scrcpy will be downloaded and installed on this PC.", long=True),
         X("aapt2", "Show what an app file is", "dump badging {file}", "Part of the Android SDK build tools.", OPEN("file", "App file (.apk)")),
         X("aapt2", "Show permissions in an app file", "dump permissions {file}", "", OPEN("file", "App file (.apk)")),

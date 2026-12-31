@@ -2,6 +2,7 @@
 import json
 
 import wx
+from as_read import PROTECTED
 from test_device_tools import NOTES, VIEW
 from test_window import acc, app, finish, open_page, press, pump, window  # noqa: F401
 
@@ -65,7 +66,7 @@ def test_the_screen_is_read_and_used_from_the_pc(window):  # noqa: F811
 def test_unlocking_keeps_the_pin_secret(window):  # noqa: F811
     page, phone = open_page(window, ScreenPage), window.phone
     phone.view = VIEW
-    assert acc(page.code)[0] == "PIN or password of the device:" and acc(page.code)[2] & 0x20000000          # protected: screen readers do not read it out
+    assert acc(page.code)[0] == "PIN or password of the device:" and acc(page.code)[2] & PROTECTED          # protected: screen readers do not read it out
     page.unlock()
     assert "first" in speech.spoken[-1] and not phone.log[-1:] == ["input text"]
     page.code.SetValue("4711")

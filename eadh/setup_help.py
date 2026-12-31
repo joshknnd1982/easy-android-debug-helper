@@ -3,6 +3,7 @@
 Every step says what to do in the commands of the chosen screen reader, and what the person will hear. Gestures come from
 Google's TalkBack help and from SandFly's user guide. Steps never depend on seeing where something is on the screen.
 """
+from .system import either
 
 READERS = [          # (id, name, what its gestures are like)
     ("talkback", "TalkBack", ""),
@@ -49,6 +50,8 @@ PC_KEYS = {
     "nvda": "NVDA reads this text from here to the end with NVDA+Down Arrow, or NVDA+A in the laptop layout.",
     "jaws": "JAWS reads this text from here to the end with Insert+Down Arrow, or Caps Lock+A in the laptop layout.",
     "narrator": "Narrator reads this text from here to the end with Narrator+Down Arrow. The Narrator key is Caps Lock or Insert.",
+    "linda": "Linda reads this text from here to the end with Linda+Down Arrow, or Linda+A in the laptop layout. The Linda key is Insert, or Caps Lock when you chose that.",
+    "orca": "Orca reads this text from here to the end with the Plus key of the number pad, or Orca+Semicolon in the laptop layout. The Orca key is Insert, or Caps Lock in the laptop layout.",
 }
 
 # ----- the question on the device --------------------------------------------------------------------------------------
@@ -67,7 +70,7 @@ def allow(do, remote):
             "This computer then says that the device is ready. The question appears once for each computer.")
 
 
-CABLE = "Connect the device to this PC with a USB cable. Use a cable that can carry data: many cheap cables only charge. Windows plays a sound when it notices the device."
+CABLE = "Connect the device to this PC with a USB cable. Use a cable that can carry data: many cheap cables only charge. " + either("Windows plays a sound when it notices the device.", "Sona Linux plays a sound when it notices the device.")
 
 
 def usb_switch(do):
@@ -231,7 +234,8 @@ TROUBLE = [
     "Try another cable and another USB socket.",
     "Unlock the device. Open the notifications, activate the one about USB, and choose File transfer.",
     "No question about USB debugging? In Developer options choose Revoke USB debugging authorizations, confirm, then unplug the cable and plug it in again.",
-    "Windows normally needs no driver. If it does, install the USB driver from the maker of the device. A PC with an ARM processor needs an ARM64 driver; if there is none, use Wi-Fi.",
+    either("Windows normally needs no driver. If it does, install the USB driver from the maker of the device. A PC with an ARM processor needs an ARM64 driver; if there is none, use Wi-Fi.",
+          "Linux needs no driver. If this program says that Linux does not let you use the device over USB, unplug the device and plug it in again. If that does not help, use Wi-Fi."),
     "Press F5 to look again, and F2 to hear which device is connected.",
 ]
 
@@ -301,7 +305,7 @@ FIRST_SPEECH = {        # how speech starts in the first setup; from Google's an
 def after_reset(kind: str = "phone", fire: bool = False) -> str:
     """What to do when the device is erased. kind is from device.kind_of, fire is true for Amazon's devices."""
     way = ("firetv" if fire else "tv") if kind == "tv" else "other" if kind in ("watch", "car", "headset", "chromebook") else "firetablet" if fire else "touch"
-    steps = ["Leave the device alone and leave it on power until it has finished. It takes from two to fifteen minutes, and the device restarts by itself. With a USB cable, this program tells you when Windows notices the device again.",
+    steps = ["Leave the device alone and leave it on power until it has finished. It takes from two to fifteen minutes, and the device restarts by itself. With a USB cable, this program tells you when " + either("Windows", "Linux") + " notices the device again.",
              *FIRST_SPEECH[way],
              "Android can ask for the account that was on the device, or for its PIN from before. That is Android's protection against theft. Type them in; this program cannot skip that question.",
              "To use this program with the device again, turn on debugging again. The Device and setup page has the steps.",

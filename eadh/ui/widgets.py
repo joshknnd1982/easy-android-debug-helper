@@ -1,9 +1,14 @@
 """Labeled controls and small dialogs. A label is always created directly before its control: that is how screen
-readers find the name of a control on Windows, and creation order is also the tab order."""
+readers find the name of a control on Windows, and creation order is also the tab order. On Linux gtk.py gives the name."""
 import ctypes
 from ctypes import wintypes
 
 import wx
+
+from ..system import LINUX
+
+if LINUX:
+    from . import gtk
 
 GAP, WM_SIZE = 6, 5
 
@@ -15,6 +20,8 @@ def labeled(parent, sizer, text, make, proportion=0):
     control = make(parent)
     control.SetName(text)
     control.caption = label
+    if LINUX:
+        gtk.name(control, text + ":", label)
     sizer.Add(label, 0, wx.LEFT | wx.RIGHT | wx.TOP, GAP)
     sizer.Add(control, proportion, wx.EXPAND | wx.LEFT | wx.RIGHT, GAP)
     return control
@@ -59,7 +66,7 @@ def choice(parent, sizer, label, items, selected=0):
 
 
 def listbox(parent, sizer, label, items=(), height=150, proportion=1):
-    return labeled(parent, sizer, label, lambda p: wx.ListBox(p, choices=list(items), style=wx.LB_SINGLE | wx.LB_NEEDED_SB,
+    return labeled(parent, sizer, label, lambda p: (gtk.ListBox if LINUX else wx.ListBox)(p, choices=list(items), style=wx.LB_SINGLE | wx.LB_NEEDED_SB,
                                                               size=wx.Size(-1, parent.FromDIP(height))), proportion)
 
 
@@ -95,12 +102,29 @@ def set_items(box, items, select=0):
 def arrange_once(book):
     """Each page that is added to a notebook with rows of tabs leaves a message to arrange all pages again. With this many pages
     that takes more than a second when the program starts. Only the last of these messages is needed."""
+    if LINUX:
+        return
     message, last, user32 = wintypes.MSG(), None, ctypes.windll.user32
     handle = ctypes.c_void_p(book.GetHandle())
     while user32.PeekMessageW(ctypes.byref(message), handle, WM_SIZE, WM_SIZE, 1):
         last = message.wParam, message.lParam
     if last:
         user32.PostMessageW(handle, WM_SIZE, ctypes.c_size_t(last[0]), ctypes.c_ssize_t(last[1]))
+
+
+def focused(window):
+    """The control with the focus, or None."""
+    return gtk.focused(window) if LINUX else window.FindFocus()
+
+
+def typed(event, control) -> bool:
+    """A letter that finds an entry in a list. Windows does that by itself."""
+    return LINUX and gtk.typed(event, control)
+
+
+def name_ending(path: str, ending: str) -> str:
+    """Windows adds the ending of the chosen kind of file to a name without one. GTK does not."""
+    return path + ending if LINUX and path and "." not in path.replace("\\", "/").rsplit("/", 1)[-1] else path
 
 
 class Dialog(wx.Dialog):
@@ -110,6 +134,8 @@ class Dialog(wx.Dialog):
         super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.box = wx.BoxSizer(wx.VERTICAL)
         self.size = size
+        if LINUX:
+            self.Bind(wx.EVT_CHAR_HOOK, gtk.dialog_key)
 
     def finish(self, flags=wx.OK | wx.CANCEL, first=None):
         row = self.CreateStdDialogButtonSizer(flags)
@@ -118,7 +144,13 @@ class Dialog(wx.Dialog):
         self.SetClientSize(self.FromDIP(wx.Size(*self.size)))
         self.CentreOnParent()
         if first:
-            first.SetFocus()
+            self.start_in(first)
+
+    def start_in(self, control):
+        """Where the focus is when the window opens."""
+        control.SetFocus()
+        if LINUX:
+            gtk.start_in(self, control)
 
 
 class Picker(Dialog):
@@ -142,7 +174,7 @@ class Picker(Dialog):
         values = [v for v, _t in self.shown]
         if start in values:
             self.list.SetSelection(values.index(start))
-        (self.list if start in values else self.query).SetFocus()
+        self.start_in(self.list if start in values else self.query)
 
     def fill(self, announce):
         words = self.query.GetValue().lower().split()

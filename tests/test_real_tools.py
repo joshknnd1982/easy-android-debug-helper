@@ -2,6 +2,7 @@
 import pytest
 
 from eadh import adb, errors
+from eadh.system import either
 
 FOLDER = adb.find_platform_tools("")
 pytestmark = pytest.mark.skipif(not FOLDER, reason="Android's platform tools are not on this PC")
@@ -18,7 +19,7 @@ CASES = [
     ("adb", ["tcpip", "abc"], "port"),
     ("fastboot", ["flash", "boot", "C:/nothing.img"], ""),
     ("fastboot", ["getvar", "all"], "Restart to the bootloader (fastboot)"),
-    ("sqlite3", ["C:/Windows/win.ini", "select * from sqlite_master;"], ""),
+    ("sqlite3", [either("C:/Windows/win.ini", __file__), "select * from sqlite_master;"], ""),
 ]
 
 

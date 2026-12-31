@@ -9,6 +9,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from eadh import system  # noqa: E402
+
+system.LINUX = False       # the documents describe the Windows program, also when this runs on Linux; linux/README.md has the differences
 from eadh import catalog, keys, permissions  # noqa: E402
 from eadh.screenreader import KNOWN_READERS, POWERS  # noqa: E402
 

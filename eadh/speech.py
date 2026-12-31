@@ -1,13 +1,15 @@
 """Short spoken messages through the user's own screen reader.
 
 NVDA is reached through NV Access's controller client, JAWS through its COM object, and Narrator and others through
-a Windows UI Automation notification. The program has no voice of its own: with no screen reader it stays silent.
+a Windows UI Automation notification. On Linux, Linda and Orca get the message over the desktop's message bus, and others
+through an accessibility notification. The program has no voice of its own: with no screen reader it stays silent.
 """
 import ctypes
 import os
 import sys
 
-from . import log, paths
+from . import linux, log, paths
+from .system import LINUX
 
 enabled = True
 _nvda = None
@@ -105,7 +107,9 @@ def com_works() -> bool:
 
 
 def running_reader() -> str:
-    """nvda, jaws, narrator or an empty string."""
+    """nvda, jaws, narrator, on Linux linda or orca, or an empty string."""
+    if LINUX:
+        return linux.reader()
     dll = _load_nvda()
     if dll and dll.nvdaController_testIfRunning() == 0:
         return "nvda"
@@ -123,8 +127,8 @@ def running_reader() -> str:
     return ""
 
 
-def say(text: str, interrupt: bool = False, hwnd: int = 0) -> None:
-    """Speak one short message. Call it from the user interface thread."""
+def say(text: str, interrupt: bool = False, hwnd: int = 0, notify=_notify) -> None:
+    """Speak one short message. Call it from the user interface thread. notify is the way for every other screen reader."""
     text = " ".join(str(text).split())
     if not text:
         return
@@ -132,6 +136,6 @@ def say(text: str, interrupt: bool = False, hwnd: int = 0) -> None:
     del spoken[:-200]
     if not enabled or os.environ.get("EADH_NO_SPEECH"):
         return
-    way = "nvda" if _speak_nvda(text, interrupt) else "jaws" if _speak_jaws(text, interrupt) else \
-          "notification" if _notify(hwnd, text, interrupt) else "none"
+    way = linux.speak(text, interrupt) if LINUX else "nvda" if _speak_nvda(text, interrupt) else "jaws" if _speak_jaws(text, interrupt) else ""
+    way = way or ("notification" if notify(hwnd, text, interrupt) else "none")
     log.info(f"say [{way}] {text}")

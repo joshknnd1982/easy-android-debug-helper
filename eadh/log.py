@@ -1,6 +1,6 @@
 """Detailed debug log, so a problem on another person's PC can be understood from the file they send.
 
-It never leaves the PC by itself. The Windows account name, e-mail addresses, pairing codes and Wi-Fi
+It never leaves the PC by itself. The account name, e-mail addresses, pairing codes and Wi-Fi
 passwords are removed before anything is written.
 """
 import getpass
@@ -14,7 +14,7 @@ import threading
 import time
 import traceback
 
-from . import APP_NAME, VERSION, paths
+from . import APP_NAME, VERSION, paths, system
 
 _log = logging.getLogger("eadh")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -52,7 +52,7 @@ def start() -> None:
         _log.addHandler(handler)
     except OSError:
         _log.addHandler(logging.NullHandler())   # a log that cannot be written never stops the program
-    info(f"start {APP_NAME} {VERSION}; Windows {platform.version()} on {os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE")}; Python {platform.python_version()}; "
+    info(f"start {APP_NAME} {VERSION}; {system.name()}; Python {platform.python_version()}; "
          f"frozen={getattr(sys, 'frozen', False)}; data={paths.data_dir()}")
     sys.excepthook = _hook
     threading.excepthook = lambda a: _hook(a.exc_type, a.exc_value, a.exc_traceback)

@@ -1,0 +1,233 @@
+"""Only on Linux: what wxPython's windows there leave out, so that they are for a screen reader and the keyboard what they are on Windows.
+
+- Every control gets its label as its accessible name. Windows takes the text before a control as its name; GTK does not.
+- A list keeps GTK's own cursor on the selected entry, so that the arrow keys go on from there and the screen reader hears it.
+- Letters find an entry in a list or a choice.
+- Enter in a choice or a check box presses the default button of a dialog, and a dialog starts in the control it was told to.
+
+wxPython has no calls for the first two, so GTK itself is asked. wxPython has loaded it already.
+"""
+import ctypes
+import time
+
+import wx
+
+from .. import APP_NAME, log
+
+AROUND = {"filler", "scroll pane", "panel"}                 # boxes that wx puts around a control ...
+BESIDE = {"scroll bar", "label", "separator"}               # ... and what else is inside them
+POLITE, AT_ONCE = 1, 2                                      # how a notification wants to be spoken
+PROGRAM = "easy-android-debug-helper"
+
+
+class _List(ctypes.Structure):
+    pass
+
+
+_List._fields_ = [("data", ctypes.c_void_p), ("next", ctypes.POINTER(_List)), ("prev", ctypes.POINTER(_List))]
+
+
+class _Gtk:
+    def __init__(self):
+        pointer, number, text, size = ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t
+        library = {n: ctypes.CDLL(f"lib{n}.so.0") for n in ("gtk-3", "atk-1.0", "gobject-2.0", "glib-2.0")}
+        for source, name, result, arguments in (
+                ("gtk-3", "gtk_widget_get_accessible", pointer, (pointer,)),
+                ("gtk-3", "gtk_container_get_type", size, ()),
+                ("gtk-3", "gtk_container_get_children", ctypes.POINTER(_List), (pointer,)),
+                ("gtk-3", "gtk_label_get_type", size, ()),
+                ("gtk-3", "gtk_label_set_mnemonic_widget", None, (pointer, pointer)),
+                ("gtk-3", "gtk_window_get_focus", pointer, (pointer,)),
+                ("gtk-3", "gtk_widget_is_ancestor", number, (pointer, pointer)),
+                ("gtk-3", "gtk_tree_path_new_from_string", pointer, (text,)),
+                ("gtk-3", "gtk_tree_path_free", None, (pointer,)),
+                ("gtk-3", "gtk_tree_view_set_cursor", None, (pointer, pointer, pointer, number)),
+                ("atk-1.0", "atk_object_get_type", size, ()),
+                ("atk-1.0", "atk_object_get_role", number, (pointer,)),
+                ("atk-1.0", "atk_role_get_name", text, (number,)),
+                ("atk-1.0", "atk_object_set_name", None, (pointer, text)),
+                ("atk-1.0", "atk_object_add_relationship", number, (pointer, number, pointer)),
+                ("atk-1.0", "atk_relation_type_for_name", number, (text,)),
+                ("gobject-2.0", "g_type_check_instance_is_a", number, (pointer, size)),
+                ("gobject-2.0", "g_signal_lookup", ctypes.c_uint, (text, size)),
+                ("gobject-2.0", "g_signal_emit_by_name", None, (pointer, text, text, number)),
+                ("glib-2.0", "g_set_prgname", None, (text,)),
+                ("glib-2.0", "g_set_application_name", None, (text,)),
+                ("glib-2.0", "g_list_free", None, (pointer,))):
+            function = getattr(library[source], name)
+            function.restype, function.argtypes = result, arguments
+            setattr(self, name, function)
+        self.labelled_by, self.label_for = (self.atk_relation_type_for_name(n) for n in (b"labelled-by", b"label-for"))
+
+    def role(self, widget) -> str:
+        return (self.atk_role_get_name(self.atk_object_get_role(self.gtk_widget_get_accessible(widget))) or b"").decode()
+
+    def children(self, widget) -> list:
+        if not self.g_type_check_instance_is_a(widget, self.gtk_container_get_type()):
+            return []
+        first = node = self.gtk_container_get_children(widget)
+        out = []
+        while node:
+            out.append(node.contents.data)
+            node = node.contents.next
+        self.g_list_free(first)
+        return out
+
+    def inside(self, widget):
+        """The control itself, inside the boxes that wx puts around a list or a long text."""
+        for _depth in range(4):
+            inner = [c for c in self.children(widget) if self.role(c) not in BESIDE] if self.role(widget) in AROUND else []
+            if not inner:
+                break
+            widget = inner[0]
+        return widget
+
+
+_gtk = None
+
+
+def gtk():
+    global _gtk
+    if _gtk is None:
+        _gtk = _Gtk()
+    return _gtk
+
+
+def widget(window) -> int:
+    return int(window.GetGtkWidget())
+
+
+def prepare() -> None:
+    """Before the first window: the name of the program for the window manager and for screen readers."""
+    try:
+        gtk().g_set_prgname(PROGRAM.encode())
+        gtk().g_set_application_name(APP_NAME.encode())
+    except (OSError, AttributeError):
+        log.error("GTK could not be asked")
+
+
+def name(control, text: str, label=None) -> None:
+    """Give a control its name, and tell the screen reader which text on the screen is its label."""
+    g, inner = gtk(), None
+    inner = g.inside(widget(control))
+    accessible = g.gtk_widget_get_accessible(inner)
+    if not isinstance(control, wx.Choice):                  # the name of a choice is the chosen entry; there the label counts
+        g.atk_object_set_name(accessible, text.encode())
+    if label and g.g_type_check_instance_is_a(widget(label), g.gtk_label_get_type()):
+        words = g.gtk_widget_get_accessible(widget(label))
+        g.atk_object_add_relationship(accessible, g.labelled_by, words)
+        g.atk_object_add_relationship(words, g.label_for, accessible)
+        g.gtk_label_set_mnemonic_widget(widget(label), inner)
+
+
+def notify(window: int, text: str, interrupt: bool) -> bool:
+    """For a screen reader that offers no service of its own: an accessibility notification from the window."""
+    g = gtk()
+    accessible = g.gtk_widget_get_accessible(window) if window else None
+    if not accessible or not g.g_signal_lookup(b"notification", g.atk_object_get_type()):
+        return False
+    g.g_signal_emit_by_name(accessible, b"notification", text.encode(), AT_ONCE if interrupt else POLITE)
+    return True
+
+
+def focused(window):
+    """The control with the focus. wx forgets it after the list of a choice was open, so GTK is asked then."""
+    found = window.FindFocus()
+    if found:
+        return found
+    g = gtk()
+    inner = g.gtk_window_get_focus(widget(wx.GetTopLevelParent(window)))
+    waiting = list(wx.GetTopLevelParent(window).GetChildren()) if inner else []
+    while waiting:
+        child = waiting.pop()
+        if widget(child) == inner or g.gtk_widget_is_ancestor(inner, widget(child)):
+            found, waiting = child, list(child.GetChildren())
+    return found
+
+
+class ListBox(wx.ListBox):
+    def SetSelection(self, index):
+        """wx only marks the entry. GTK's cursor has to go there too: the arrow keys start from it, and the screen reader follows it."""
+        if 0 <= index < self.GetCount():
+            g = gtk()
+            path = g.gtk_tree_path_new_from_string(str(index).encode())
+            with wx.EventBlocker(self, wx.wxEVT_LISTBOX):
+                g.gtk_tree_view_set_cursor(g.inside(widget(self)), path, None, 0)
+            g.gtk_tree_path_free(path)
+        super().SetSelection(index)
+
+
+# ----- letters in lists --------------------------------------------------------------------------------------------
+
+PAUSE = 1.0
+_typed = {"text": "", "when": 0.0, "where": None}
+
+
+def _go_on(control, index):
+    """Select, and tell the program about it, as if an arrow key had done it."""
+    if not isinstance(control, (wx.ListBox, wx.Choice)):
+        control.choose(index)                               # a ListView tells it by itself
+        return
+    control.SetSelection(index)
+    event = wx.CommandEvent(wx.wxEVT_CHOICE if isinstance(control, wx.Choice) else wx.wxEVT_LISTBOX, control.GetId())
+    event.SetEventObject(control)
+    event.SetInt(index)
+    event.SetString(control.GetString(index))
+    control.GetEventHandler().ProcessEvent(event)
+
+
+def typed(event, control) -> bool:
+    """A letter in a list goes to the next entry that starts with it; more letters soon after make a longer beginning. True when the key is used."""
+    from .list_view import ListView
+    kinds = isinstance(control, wx.ListBox), isinstance(control, wx.Choice), isinstance(control, ListView)
+    if not any(kinds) or event.ControlDown() or event.AltDown() or event.MetaDown():
+        return False
+    code = event.GetUnicodeKey()
+    letter = chr(code).casefold() if code and code > 32 and code != wx.WXK_DELETE else " " if event.GetKeyCode() == wx.WXK_SPACE else ""
+    going_on = _typed["where"] == id(control) and time.monotonic() - _typed["when"] < PAUSE and _typed["text"]
+    if letter == " " and not (going_on and not kinds[2]):
+        return kinds[0]                                     # GTK takes Space in a list for Enter, which would run a command. Windows does nothing.
+    if not letter:
+        return False
+    text = _typed["text"] + letter if going_on else letter
+    _typed.update(text=text, when=time.monotonic(), where=id(control))
+    entries = [r[0] for r in control.rows] if kinds[2] else control.GetStrings()
+    if not entries:
+        return True
+    start, same = max(0, control.GetSelection()), len(set(text)) == 1
+    order = [(start + n) % len(entries) for n in range(1 if same else 0, len(entries) + 1)]
+    for beginning in dict.fromkeys([text, text[0]] if same else [text]):
+        found = next((i for i in order if entries[i].casefold().startswith(beginning)), None)
+        if found is not None:
+            if found != control.GetSelection():
+                _go_on(control, found)
+            break
+    return True
+
+
+# ----- dialogs -----------------------------------------------------------------------------------------------------
+
+def start_in(dialog, control) -> None:
+    """GTK gives the focus to the default button when a dialog comes up. Put it where the dialog wants it."""
+    def active(event):
+        event.Skip()
+        if event.GetActive():
+            dialog.Unbind(wx.EVT_ACTIVATE, handler=active)
+            wx.CallAfter(lambda: control.SetFocus() if dialog and control and not dialog.IsBeingDeleted() else None)
+    dialog.Bind(wx.EVT_ACTIVATE, active)
+
+
+def dialog_key(event) -> None:
+    """Letters in lists, and Enter for the default button, as in every dialog of Windows."""
+    dialog = event.GetEventObject()
+    dialog = wx.GetTopLevelParent(dialog) if isinstance(dialog, wx.Window) else None
+    control = focused(dialog) if dialog else None
+    if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and not event.HasAnyModifiers() and isinstance(control, (wx.Choice, wx.CheckBox)):
+        button = dialog.GetDefaultItem() or dialog.FindWindow(dialog.GetAffirmativeId())
+        if isinstance(button, wx.Button) and button.IsEnabled():
+            press = wx.CommandEvent(wx.wxEVT_BUTTON, button.GetId())
+            press.SetEventObject(button)
+            button.GetEventHandler().ProcessEvent(press)
+            return
+    if not typed(event, control):
+        event.Skip()

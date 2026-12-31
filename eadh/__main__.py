@@ -18,8 +18,12 @@ def main(argv=None) -> int:
         pass
     os.chdir(tempfile.gettempdir())             # never keep the program's own folder in use
     from . import log
+    from .system import LINUX
     log.start()
     import wx
+    if LINUX:
+        from .ui import gtk
+        gtk.prepare()
     app = wx.App(redirect=False)
     app.SetAppName("Easy Android Debug Helper")
     from .ui.main import MainWindow
@@ -50,14 +54,17 @@ def offer_tools(window):
 def self_test(window_class, target: str) -> int:
     import platform
     import wx
-    from . import VERSION, apkinfo, permissions, reset, speech, winusb
+    from . import VERSION, apkinfo, linux, permissions, reset, speech, system, winusb
     window = window_class(poll=False)
     for i in range(len(window.pages)):
         window.show_page(i, False)
-    nvda, com = bool(speech._load_nvda()), speech.com_works()
-    result = {"version": VERSION, "processor": speech.processor(), "windows": platform.version(), "python": platform.python_version(), "wx": wx.version(),
-              "pages": [p.title for p in window.pages], "permissions": len(permissions.by_name()), "explained": len(permissions.by_name().keys() & permissions.plain_words().keys()), "nvda_client": nvda, "jaws_road": com, "helper_app": apkinfo.read_apk(reset.helper_file()).package == reset.HELPER, "usb": winusb.plugged_in(),
-              "ok": all(p.built for p in window.pages) and nvda and com}
+    if system.LINUX:
+        roads = {"message_bus": bool(linux.bus()), "tools": window.adb.folder, "scrcpy": window.adb.exe("scrcpy")}
+    else:
+        roads = {"nvda_client": bool(speech._load_nvda()), "jaws_road": speech.com_works()}
+    result = {"version": VERSION, "processor": speech.processor(), "linux" if system.LINUX else "windows": system.name() if system.LINUX else platform.version(), "python": platform.python_version(), "wx": wx.version(),
+              "pages": [p.title for p in window.pages], "permissions": len(permissions.by_name()), "explained": len(permissions.by_name().keys() & permissions.plain_words().keys()), **roads, "helper_app": apkinfo.read_apk(reset.helper_file()).package == reset.HELPER, "usb": winusb.plugged_in(),
+              "ok": all(p.built for p in window.pages) and all(v or k == "scrcpy" for k, v in roads.items())}
     result["ok"] = result["ok"] and result["helper_app"] and result["explained"] == result["permissions"]
     window.Destroy()
     wx.CallAfter(wx.GetApp().ExitMainLoop)

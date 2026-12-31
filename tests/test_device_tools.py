@@ -6,6 +6,7 @@ import pytest
 from fake import PERM, FakeAdb, FakePhone
 
 from eadh import changes, checkup, log, notices, permissions, screen
+from eadh.system import LINUX
 
 DATA = pathlib.Path(__file__).parent / "data"
 VIEW = (DATA / "screen.xml").read_text("utf-8")
@@ -72,9 +73,10 @@ def test_private_commands_stay_out_of_the_log(monkeypatch):
     lines = []
     monkeypatch.setattr(log, "info", lines.append)
     a = adb.Adb()
-    r = a.stream(["cmd.exe", "/c", "echo", "secret4711"], None, private="typed something")
+    echo = ["echo"] if LINUX else ["cmd.exe", "/c", "echo"]
+    r = a.stream([*echo, "secret4711"], None, private="typed something")
     assert "secret4711" in r.out and "typed something" in " ".join(lines) and "secret4711" not in " ".join(lines)
-    a.stream(["cmd.exe", "/c", "echo", "open5"], None)
+    a.stream([*echo, "open5"], None)
     assert "open5" in lines[-1]
 
 
