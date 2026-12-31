@@ -122,6 +122,12 @@ def keys():
         r.check(f"{press} tells that no device is connected", opened and any("No Android device is connected" in x for x in words), words)
         key("Return")
         desk.wait(lambda: len(titles()) == 1, 5)
+    # Enter in a list of a page that knows no double click
+    key("ctrl+7")
+    find("On the screen", ROLES["list"]).grab_focus()
+    time.sleep(0.4)
+    ok, new = said(lambda: key("Return"), "Read the screen first")
+    r.check("Enter in the list of the page Device screen", ok, (new, here()))
     # letters in lists
     key("ctrl+4")
     r.note("page", page())

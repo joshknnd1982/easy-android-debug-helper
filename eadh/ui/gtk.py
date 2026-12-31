@@ -4,6 +4,7 @@
 - A list keeps GTK's own cursor on the selected entry, so that the arrow keys go on from there and the screen reader hears it.
 - Letters find an entry in a list or a choice.
 - A mistake of GTK that ends the program is kept away from long texts.
+- Enter in a list reaches the program.
 - Enter in a choice or a check box presses the default button of a dialog, and a window starts in the control it was told to.
 - Messages and questions are read with their text, and Y and N answer them.
 - Orca starts in the first column of a list.
@@ -39,7 +40,7 @@ class _Selection(ctypes.Structure):
 class _Gtk:
     def __init__(self):
         pointer, number, text, size = ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t
-        library = {n: ctypes.CDLL(f"lib{n}.so.0") for n in ("gtk-3", "atk-1.0", "gobject-2.0", "glib-2.0")}
+        library = {n: ctypes.CDLL(f"lib{n}.so.0") for n in ("gtk-3", "gdk-3", "atk-1.0", "gobject-2.0", "glib-2.0")}
         for source, name, result, arguments in (
                 ("gtk-3", "gtk_widget_get_accessible", pointer, (pointer,)),
                 ("gtk-3", "gtk_container_get_type", size, ()),
@@ -55,6 +56,9 @@ class _Gtk:
                 ("gtk-3", "gtk_text_view_set_indent", None, (pointer, number)),
                 ("gtk-3", "gtk_tree_path_new_from_string", pointer, (text,)),
                 ("gtk-3", "gtk_tree_path_free", None, (pointer,)),
+                ("gtk-3", "gtk_get_current_event", pointer, ()),
+                ("gtk-3", "gtk_get_current_event_state", number, (pointer,)),
+                ("gdk-3", "gdk_event_free", None, (pointer,)),
                 ("gtk-3", "gtk_tree_view_set_cursor", None, (pointer, pointer, pointer, number)),
                 ("atk-1.0", "atk_object_get_type", size, ()),
                 ("atk-1.0", "atk_selection_get_type", size, ()),
@@ -227,7 +231,29 @@ def first_cells(control) -> None:
     ways.how_many, ways.which = _answers
 
 
+KEY_PRESS, SHIFT_CTRL_ALT = 8, 0x1 | 0x4 | 0x8            # GDK's numbers
+
+
 class ListBox(wx.ListBox):
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.Bind(wx.EVT_LISTBOX_DCLICK, self.enter)        # a page that wants the double click binds it later, and then gets it instead
+
+    def enter(self, event):
+        """wx makes a double click of the Enter key in a list and tells no window about the key. So the window gets the key from here."""
+        g, state = gtk(), ctypes.c_uint(0)
+        now = g.gtk_get_current_event()
+        if not now:
+            return
+        kind = ctypes.c_int.from_address(now).value
+        g.gdk_event_free(now)
+        g.gtk_get_current_event_state(ctypes.byref(state))
+        if kind == KEY_PRESS and not state.value & SHIFT_CTRL_ALT:
+            key = wx.KeyEvent(wx.wxEVT_CHAR_HOOK)
+            key.SetKeyCode(wx.WXK_RETURN)
+            key.SetEventObject(self)
+            self.GetEventHandler().ProcessEvent(key)
+
     def SetSelection(self, index):
         """wx only marks the entry and leaves the cursor where it was."""
         if 0 <= index < self.GetCount():

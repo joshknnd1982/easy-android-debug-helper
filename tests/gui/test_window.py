@@ -355,8 +355,8 @@ def test_permissions_are_explained_only_when_asked(window):
 
 def test_a_changed_word_in_a_list_is_told(window):
     """A screen reader must not read the old state of a permission after it was given."""
-    view = window.pages[3].list
     window.show_page(3)
+    view = window.pages[3].list
     before = view.rows
     view.set_rows([("Camera", "Not granted"), ("Contacts", "Not granted")])
     pump(seconds=0.3)

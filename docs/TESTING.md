@@ -74,7 +74,7 @@ GitHub's Linux machines do this for every change on the branch `sona-linux` (`.g
 - The installed program runs on a desktop without a screen. Every page is opened, the name and kind of each control are read from outside through the interface for screen readers, and must be the same as on Windows. The Tab key and the documented keys are pressed for real.
 - The same with Linda running, and with Orca running. What they say is written down and compared with what is on the page. All documented keys reach the program beside them.
 - A real Android 14 in Google's emulator: the program finds it, tells what it is, runs commands, explains an error, reads the screen and taps in it, installs an app so that it appears installed from Google Play, gives it a permission, takes that back, opens a shell and a scrcpy window, and uninstalls the app.
-- These trials found mistakes that were corrected: a long text could end the program, a list told a screen reader the old state of a permission after it was given, and Orca did not read the text of message windows.
+- These trials found mistakes that were corrected: a long text could end the program, Enter did nothing in some lists, a list told a screen reader the old state of a permission after it was given, and Orca did not read the text of message windows.
 
 ## Not tested
 
