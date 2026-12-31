@@ -78,11 +78,18 @@ if r.check("there is something to tap", target):
     time.sleep(1.2)
     r.check("letters find it in the list", target.lower().startswith(text_of("The selected item").lower()[:5]) or target.split(",")[0].lower() in text_of("The selected item").lower(), text_of("The selected item"))
     print("        before Enter:", here(), desk.active_title())
-    ok, new = said(lambda: key("Return"), r"\d+ items|has changed", 20)
+    ok, new = said(lambda: key("Return"), r"\d+ items|has changed|can be read now", 60)
     print("        after Enter:", new, here(), desk.active_title(), p.printed()[-600:])
+    r.check(f"Enter taps {target!r}", "Tap" in " ".join(new), new)
+    for _ in range(4):                                      # the emulator can be between two screens; the program then says that nothing can be read, and to read again
+        if "can be read now" not in " ".join(new):
+            break
+        r.note("the screen was not ready", new[-1:])
+        time.sleep(3)
+        ok, new = said(lambda: press_button("Read the screen"), r"\d+ items|can be read now", 60)
     time.sleep(1)
     after = [x[0] for x in rows_of("On the screen")[1]]
-    r.check(f"Enter taps {target!r}", ok and after != settings, after[:6])
+    r.check("the device has another screen now", ok and len(after) > 1 and after != settings, after[:6])
 ok, new = said(lambda: key("alt+b"), r"\d+ items|has changed", 60)
 r.check("Back", ok, new)
 
