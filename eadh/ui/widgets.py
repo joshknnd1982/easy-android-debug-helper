@@ -136,6 +136,7 @@ class Dialog(wx.Dialog):
         self.box = wx.BoxSizer(wx.VERTICAL)
         self.size = size
         if LINUX:
+            gtk.is_dialog(self)
             self.Bind(wx.EVT_CHAR_HOOK, gtk.dialog_key)
 
     def finish(self, flags=wx.OK | wx.CANCEL, first=None):

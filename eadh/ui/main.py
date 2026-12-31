@@ -57,7 +57,7 @@ class MainWindow(wx.Dialog):
         self.devices, self.infos, self.serial, self.usb = [], {}, "", {"names": [], "debugging": False}
         self.last_package, self.job, self.rescue_now, self.closing = "", None, rescue_now, False
         self.chunks, self.kept, self.pending, self.lock, self.latest, self.back = [], 0, [], threading.Lock(), 0, None
-        self.apps_cache, self.book_of_changes, self.erasing = {}, changes.Book(), None
+        self.apps_cache, self.book_of_changes, self.erasing, self.waiting = {}, changes.Book(), None, None
         self.build()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.Bind(wx.EVT_CLOSE, self.on_close)
@@ -111,10 +111,19 @@ class MainWindow(wx.Dialog):
         return self.pages[max(0, self.book.GetSelection())]
 
     def welcome(self):
+        if LINUX:
+            self.waiting = []                                   # Orca breaks off a message when a new window comes up, so messages wait for that
+            self.begin = w.Timer(self, self.let_speak)
+            self.begin.StartOnce(5000)
+            w.gtk.start_with(self, lambda: (self.focus_page(), self.begin.StartOnce(700)))
         self.say(WELCOME)
         self.focus_page()
-        if LINUX:
-            w.gtk.start_with(self, self.focus_page)
+
+    def let_speak(self):
+        """The window is up and was read: now the messages from the start."""
+        messages, self.waiting = self.waiting or [], None
+        for text, interrupt in messages:
+            self.say(text, interrupt)
 
     def focus_page(self):
         first = self.current.first
@@ -137,7 +146,9 @@ class MainWindow(wx.Dialog):
     # ----- speaking and asking -------------------------------------------------------------------------------------
 
     def say(self, text, interrupt=False):
-        if LINUX:
+        if LINUX and self.waiting is not None:
+            self.waiting.append((text, interrupt))
+        elif LINUX:
             speech.say(text, interrupt, w.gtk.widget(self), w.gtk.notify)
         else:
             speech.say(text, interrupt, self.GetHandle())

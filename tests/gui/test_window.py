@@ -168,6 +168,13 @@ def test_real_tab_key_reaches_everything(window, number):
     pump(seconds=0.3)
     if focus(window) is None:
         pytest.skip("no focus on this desktop")
+    if LINUX and number == 0:                               # an X server that has just started can lose its first key
+        for _ in range(5):
+            real_key(window, TAB)
+            if focus(window) is not window.current.first:
+                break
+        window.show_page(number)
+        pump(seconds=0.3)
     if window.current is window.any_page:                    # Tab writes a tab in no field: this one is left with Tab too
         assert not window.any_page.line.HasFlag(wx.TE_PROCESS_TAB)
     start, seen = focus(window), []

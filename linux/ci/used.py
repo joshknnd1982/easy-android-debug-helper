@@ -55,9 +55,12 @@ def said(act, words, seconds=6):
     """Does the program say something like this because of act?"""
     before = len(p.said())
     act()
-    desk.wait(lambda: any(re.search(words, s) for s in p.said()[before:]), seconds)
-    new = p.said()[before:]
-    return any(re.search(words, s) for s in new), new
+    desk.wait(lambda: heard(words, before), seconds)
+    return heard(words, before), p.said()[before:]
+
+
+def heard(words, since=0):
+    return any(re.search(words, s.split("] ", 1)[-1]) for s in p.said()[since:])
 
 
 def window_after(act, title, seconds=8):
@@ -84,6 +87,13 @@ def rows_of(label):
 def key(*names_, pause=0.5):
     desk.key(*names_)
     time.sleep(pause)
+
+
+def press_button(label, window=None):
+    """Go to a button and press it with Space. Some Alt keys belong to two buttons, on Windows too."""
+    find(label, ROLES["button"], window).grab_focus()
+    time.sleep(0.4)
+    key("space")
 
 
 def message():

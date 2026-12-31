@@ -62,6 +62,8 @@ class _Gtk:
                 ("atk-1.0", "atk_object_get_role", number, (pointer,)),
                 ("atk-1.0", "atk_role_get_name", text, (number,)),
                 ("atk-1.0", "atk_object_set_name", None, (pointer, text)),
+                ("atk-1.0", "atk_object_set_role", None, (pointer, number)),
+                ("atk-1.0", "atk_role_for_name", number, (text,)),
                 ("atk-1.0", "atk_object_add_relationship", number, (pointer, number, pointer)),
                 ("atk-1.0", "atk_relation_type_for_name", number, (text,)),
                 ("gobject-2.0", "g_type_check_instance_is_a", number, (pointer, size)),
@@ -282,6 +284,12 @@ def typed(event, control) -> bool:
 
 # ----- dialogs -----------------------------------------------------------------------------------------------------
 
+def is_dialog(window) -> None:
+    """wx makes its dialogs as plain windows. Only of a dialog Orca also reads the text."""
+    g = gtk()
+    g.atk_object_set_role(g.gtk_widget_get_accessible(widget(window)), g.atk_role_for_name(b"dialog"))
+
+
 def start_with(window, focus) -> None:
     """GTK may give the focus to something else when a window comes up, for example to the default button. focus() puts it where the window wants it."""
     def put():
@@ -306,6 +314,7 @@ def message_box(text, title, style=wx.OK, parent=None) -> int:
     """In place of wx.MessageBox. Orca does not read the text of GTK's own message windows, because the cursor can be put into it. As on
     Windows, Y and N answer a question, and Escape is Cancel, OK, or No."""
     window = wx.Dialog(parent, title=title)
+    is_dialog(window)
     outer, row = wx.BoxSizer(wx.VERTICAL), wx.BoxSizer(wx.HORIZONTAL)
     words = wx.StaticText(window, label=text.replace("&", "&&"))
     words.Wrap(window.FromDIP(560))

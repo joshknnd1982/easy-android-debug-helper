@@ -11,7 +11,7 @@ import time
 
 import desk
 import used
-from used import find, here, key, message, page, rows_of, said, text_of, titles, window_after
+from used import find, here, key, message, page, press_button, rows_of, said, text_of, titles, window_after
 
 program, adb, apps = sys.argv[1:4]
 SERIAL, APP = "emulator-5554", "org.example.eadhtest"
@@ -77,7 +77,9 @@ if r.check("there is something to tap", target):
     desk.write(target[:7].lower())
     time.sleep(1.2)
     r.check("letters find it in the list", target.lower().startswith(text_of("The selected item").lower()[:5]) or target.split(",")[0].lower() in text_of("The selected item").lower(), text_of("The selected item"))
-    ok, new = said(lambda: key("Return"), r"\d+ items|has changed", 60)
+    print("        before Enter:", here(), desk.active_title())
+    ok, new = said(lambda: key("Return"), r"\d+ items|has changed", 20)
+    print("        after Enter:", new, here(), desk.active_title(), p.printed()[-600:])
     time.sleep(1)
     after = [x[0] for x in rows_of("On the screen")[1]]
     r.check(f"Enter taps {target!r}", ok and after != settings, after[:6])
@@ -85,12 +87,12 @@ ok, new = said(lambda: key("alt+b"), r"\d+ items|has changed", 60)
 r.check("Back", ok, new)
 
 go("ctrl+5", "Sideload apps")
-r.check("the window for files", window_after(lambda: key("alt+f"), "Choose one or more app files"), desk.active_title())
+r.check("the window for files", window_after(lambda: press_button("Add files..."), "Choose one or more app files"), desk.active_title())
 desk.write(folder + "/small test app.apk")
 time.sleep(1)
 ok, new = said(lambda: key("Return"), "apps in the list", 20)
 r.check("the app file is in the list", ok and "1 apps in the list" in " ".join(new), (new, rows_of("Apps to install")))
-ok, new = said(lambda: key("alt+i"), "installed", 90)
+ok, new = said(lambda: press_button("Install all"), "installed", 90)
 r.check("Install all", ok and "1 of 1 installed" in " ".join(new), new)
 r.check("the device has the app", APP in sh("pm list packages " + APP), sh("pm list packages " + APP))
 r.check("it appears installed from Google Play", "com.android.vending" in sh("pm list packages -i " + APP), sh("pm list packages -i " + APP))
@@ -102,10 +104,11 @@ if len(titles()) > 1:
 go("ctrl+4", "Permissions")
 key("ctrl+a")
 desk.write(APP)
-said(lambda: key("alt+r"), r"permission", 20)
+said(lambda: press_button("Read this app's permissions"), r"permission", 20)
 desk.wait(lambda: rows_of("Permissions")[2] == 1, 15)
 r.check("the permission of the app", rows_of("Permissions")[1:] == ([["Read contacts", "Not granted"]], 1), rows_of("Permissions"))
-key("alt+g", pause=4)
+press_button("Grant")
+time.sleep(4)
 r.check("Grant", desk.wait(lambda: rows_of("Permissions")[1] == [["Read contacts", "Granted"]], 15), (rows_of("Permissions"), p.said()[-3:]))
 r.check("the device says so too", "READ_CONTACTS: granted=true" in sh("dumpsys package " + APP), [x.strip() for x in sh("dumpsys package " + APP).splitlines() if "READ_CONTACTS" in x])
 
@@ -132,7 +135,7 @@ while len(titles()) > 1:
 line("getprop ro.product.model")
 time.sleep(1)
 before = desk.run("xdotool", "search", "--onlyvisible", "--name", ".", check=False).split()
-ok, new = said(lambda: key("alt+s"), "A new window with the device's shell opens")
+ok, new = said(lambda: press_button("Open a device shell window"), "A new window with the device's shell opens")
 r.check("a shell window", ok, new)
 r.check("a terminal comes up", desk.wait(lambda: desk.active_title() not in ("", desk.TITLE), 15), desk.active_title())
 time.sleep(3)
@@ -169,15 +172,12 @@ time.sleep(1.2)
 key("space", pause=1)
 marked = [x for x in rows_of("Apps")[1] if APP in str(x)]
 r.check("Space marks it", marked and "marked" in marked[0], marked)
-key("alt+u", pause=2)
+press_button("Uninstall...")
+time.sleep(2)
 print("        the question:", titles(), message()[:600])
 r.check("it asks first", APP in sh("pm list packages " + APP) and len(titles()) > 1, titles())
-for _ in range(8):
-    if here()[0] in ("Yes", "Uninstall now", "Uninstall", "Remove now"):
-        break
-    key("Tab", pause=0.2)
-print("        focus:", here())
-ok, new = said(lambda: key("Return"), "removed|uninstalled|Uninstalled|gone", 90)
+r.check("No is the default answer", here()[0] == "No", here())
+ok, new = said(lambda: key("y"), "removed|uninstalled|Uninstalled|gone", 90)
 r.check("the app is removed", desk.wait(lambda: APP not in sh("pm list packages " + APP), 20), (new, sh("pm list packages " + APP)))
 
 r.note("everything it said", "\n        ".join(p.said()))
