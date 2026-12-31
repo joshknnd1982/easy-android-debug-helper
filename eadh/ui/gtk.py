@@ -3,6 +3,7 @@
 - Every control gets its label as its accessible name. Windows takes the text before a control as its name; GTK does not.
 - A list keeps GTK's own cursor on the selected entry, so that the arrow keys go on from there and the screen reader hears it.
 - Letters find an entry in a list or a choice.
+- A mistake of GTK that ends the program is kept away from long texts.
 - Enter in a choice or a check box presses the default button of a dialog, and a dialog starts in the control it was told to.
 
 wxPython has no calls for the first two, so GTK itself is asked. wxPython has loaded it already.
@@ -39,6 +40,8 @@ class _Gtk:
                 ("gtk-3", "gtk_label_set_mnemonic_widget", None, (pointer, pointer)),
                 ("gtk-3", "gtk_window_get_focus", pointer, (pointer,)),
                 ("gtk-3", "gtk_widget_is_ancestor", number, (pointer, pointer)),
+                ("gtk-3", "gtk_text_view_get_indent", number, (pointer,)),
+                ("gtk-3", "gtk_text_view_set_indent", None, (pointer, number)),
                 ("gtk-3", "gtk_tree_path_new_from_string", pointer, (text,)),
                 ("gtk-3", "gtk_tree_path_free", None, (pointer,)),
                 ("gtk-3", "gtk_tree_view_set_cursor", None, (pointer, pointer, pointer, number)),
@@ -143,6 +146,28 @@ def focused(window):
         if widget(child) == inner or g.gtk_widget_is_ancestor(inner, widget(child)):
             found, waiting = child, list(child.GetChildren())
     return found
+
+
+class TextCtrl(wx.TextCtrl):
+    """GTK remembers the measured line where the cursor is, and does not forget it when that line is deleted before it was drawn. The next
+    move of the cursor then ends the whole program: two new texts for a field with the focus, one right after the other, are enough.
+    So GTK is made to forget it before a text goes away. A changed indent does that, and the text is new right afterwards."""
+
+    def forget(self):
+        if self.IsMultiLine():
+            g = gtk()
+            view = g.inside(widget(self))
+            indent = g.gtk_text_view_get_indent(view)
+            g.gtk_text_view_set_indent(view, indent + 1)
+            g.gtk_text_view_set_indent(view, indent)
+
+    def SetValue(self, text):
+        self.forget()
+        super().SetValue(text)
+
+    def Freeze(self):
+        self.forget()                                       # a frozen text is taken out of its view
+        super().Freeze()
 
 
 class ListBox(wx.ListBox):

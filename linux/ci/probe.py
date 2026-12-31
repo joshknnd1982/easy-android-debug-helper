@@ -46,10 +46,11 @@ else:
     print("window:", p.wait_for_window("Probe"), p.printed())
     time.sleep(2)
     print("start:", reader.new())
-    for step in ("Tab Down Down Up Tab Down Down Right Left space End Home Tab Down Up space g g g a Tab Down Down Up t space Escape Down Tab Down Tab Down Down Up Tab space Tab space Tab space Down Up Tab").split():
-        print(f"{step:7}", reader.after(lambda: desk.key(step)), flush=True)
+    for step in ("shift+Tab Down Up t o o End Home space Down Return Escape shift+Tab Down Up End Home g g g - a - space shift+Tab Down Down Up End Home - p - m shift+Tab Down Up shift+Tab "
+                 "Tab Tab Tab Tab Tab Tab Down Tab space alt+p Tab space Down").split():
+        print(f"{step:7}", reader.after(lambda: desk.key(step) if step != "-" else time.sleep(1)), flush=True)
     import atspi
-    app = atspi.program("Easy Android Debug Helper")
+    app = atspi.program("easy-android-debug-helper")
     print(app.get_toolkit_name(), app.get_toolkit_version())
     for n in atspi.walk(app):
         print(atspi.role(n), "|", atspi.name(n), "|", n.get_name(), "|", atspi.labels(n), "|", "focusable" if atspi.has(n, atspi.S.FOCUSABLE) else "", "|", atspi.rows(n) if atspi.role(n) in ("tree table", "table", "tree") else "")

@@ -9,6 +9,7 @@ from ..system import LINUX
 
 if LINUX:
     from . import gtk
+ListBox, TextCtrl = (gtk.ListBox, gtk.TextCtrl) if LINUX else (wx.ListBox, wx.TextCtrl)
 
 GAP, WM_SIZE = 6, 5
 
@@ -28,13 +29,13 @@ def labeled(parent, sizer, text, make, proportion=0):
 
 
 def text(parent, sizer, label, value="", style=0):
-    return labeled(parent, sizer, label, lambda p: wx.TextCtrl(p, value=value, style=style))
+    return labeled(parent, sizer, label, lambda p: TextCtrl(p, value=value, style=style))
 
 
 def reading_box(parent, sizer, label, height=70, proportion=0, value=""):
     """Text to read: it can be reached with Tab and read with the arrow keys."""
-    box = labeled(parent, sizer, label, lambda p: wx.TextCtrl(p, value=value, style=wx.TE_MULTILINE | wx.TE_READONLY,
-                                                              size=wx.Size(-1, parent.FromDIP(height))), proportion)
+    box = labeled(parent, sizer, label, lambda p: TextCtrl(p, value=value, style=wx.TE_MULTILINE | wx.TE_READONLY,
+                                                           size=wx.Size(-1, parent.FromDIP(height))), proportion)
     box.Bind(wx.EVT_SET_FOCUS, lambda e: (e.Skip(), wx.CallAfter(_no_selection, box)))
     return box
 
@@ -66,8 +67,8 @@ def choice(parent, sizer, label, items, selected=0):
 
 
 def listbox(parent, sizer, label, items=(), height=150, proportion=1):
-    return labeled(parent, sizer, label, lambda p: (gtk.ListBox if LINUX else wx.ListBox)(p, choices=list(items), style=wx.LB_SINGLE | wx.LB_NEEDED_SB,
-                                                              size=wx.Size(-1, parent.FromDIP(height))), proportion)
+    return labeled(parent, sizer, label, lambda p: ListBox(p, choices=list(items), style=wx.LB_SINGLE | wx.LB_NEEDED_SB,
+                                                          size=wx.Size(-1, parent.FromDIP(height))), proportion)
 
 
 def buttons(parent, sizer, *pairs):

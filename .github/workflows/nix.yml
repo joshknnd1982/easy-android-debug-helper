@@ -88,3 +88,21 @@ jobs:
       - name: A busy person, for a minute
         if: ${{ matrix.part == 3 && !cancelled() }}
         run: nix-shell linux/ci/shell.nix --run 'python tests/run_gui.py --soak 60'
+
+  # The installed program on a desktop without a screen, read through AT-SPI,
+  # the interface that screen readers use, and driven by real key presses.
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [names, keys]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - name: Build
+        run: nix-build -E 'with import <nixpkgs> { }; callPackage ./package.nix { }' -o result
+      - name: Use it
+        timeout-minutes: 20
+        run: nix-shell linux/ci/shell.nix --run "linux/ci/desktop.sh python linux/ci/play.py ${{ matrix.what }} $PWD/result/bin/easy-android-debug-helper"
