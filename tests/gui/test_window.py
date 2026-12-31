@@ -168,13 +168,6 @@ def test_real_tab_key_reaches_everything(window, number):
     pump(seconds=0.3)
     if focus(window) is None:
         pytest.skip("no focus on this desktop")
-    if LINUX and number == 0:                               # an X server that has just started can lose its first key
-        for _ in range(5):
-            real_key(window, TAB)
-            if focus(window) is not window.current.first:
-                break
-        window.show_page(number)
-        pump(seconds=0.3)
     if window.current is window.any_page:                    # Tab writes a tab in no field: this one is left with Tab too
         assert not window.any_page.line.HasFlag(wx.TE_PROCESS_TAB)
     start, seen = focus(window), []
@@ -358,6 +351,29 @@ def test_permissions_are_explained_only_when_asked(window):
     page.change(True)
     page.on_explain()
     assert speech.spoken[-1] == "No permission is selected"
+
+
+def test_a_changed_word_in_a_list_is_told(window):
+    """A screen reader must not read the old state of a permission after it was given."""
+    view = window.pages[3].list
+    window.show_page(3)
+    before = view.rows
+    view.set_rows([("Camera", "Not granted"), ("Contacts", "Not granted")])
+    pump(seconds=0.3)
+    assert "Not granted" in row_text(view, 1)[3]
+    view.set_rows([("Camera", "Not granted"), ("Contacts", "Granted")])
+    pump(seconds=0.3)
+    assert "Granted" in row_text(view, 1)[3] and "Not granted" in row_text(view, 0)[3]
+    view.set_rows(before)
+
+
+@pytest.mark.skipif(not LINUX, reason="only wx for GTK remembers an old focus")
+def test_the_focus_is_the_real_one(window, monkeypatch):
+    window.show_page(0)
+    pump(seconds=0.3)
+    first = window.current.first
+    monkeypatch.setattr(window, "FindFocus", lambda: window.output, raising=False)
+    assert focus(window) is first
 
 
 def test_letters_find_a_permission(window):

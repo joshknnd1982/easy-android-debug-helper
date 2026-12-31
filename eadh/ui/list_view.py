@@ -98,6 +98,8 @@ if LINUX:
                     for c, text in enumerate(new):
                         if text != old[c]:
                             self.SetTextValue(text, i, c)
+                    if new != old:
+                        self.GetStore().RowChanged(i)       # wx only paints the new words; this also tells GTK, and so the screen reader
                 self.rows = rows
                 return
             self.quiet = True

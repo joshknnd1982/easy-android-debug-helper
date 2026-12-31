@@ -65,6 +65,17 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - The program on Windows was not connected to these virtual phones. They ran on Linux machines, with the same code for the reset, but without the window.
 - How speech is started in the first setup comes from Google's and Amazon's help pages. It was not tried.
 
+## Checked on Linux for version 1.4.0
+
+GitHub's Linux machines do this for every change on the branch `sona-linux` (`.github/workflows/nix.yml`).
+
+- The Nix package is built without the internet, with the same versions of all parts as Sona Linux.
+- The engine tests, document tests and window tests run on Linux too, with the same simulated phone.
+- The installed program runs on a desktop without a screen. Every page is opened, the name and kind of each control are read from outside through the interface for screen readers, and must be the same as on Windows. The Tab key and the documented keys are pressed for real.
+- The same with Linda running, and with Orca running. What they say is written down and compared with what is on the page. All documented keys reach the program beside them.
+- A real Android 14 in Google's emulator: the program finds it, tells what it is, runs commands, explains an error, reads the screen and taps in it, installs an app so that it appears installed from Google Play, gives it a permission, takes that back, opens a shell and a scrcpy window, and uninstalls the app.
+- These trials found mistakes that were corrected: a long text could end the program, a list told a screen reader the old state of a permission after it was given, and Orca did not read the text of message windows.
+
 ## Not tested
 
 - A factory reset of a real device. In particular: whether makers such as Samsung, Xiaomi or Amazon let the helper app erase the device, what their own erase pages look like, and Android's test mode on a real phone.
@@ -76,7 +87,8 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - Whether resetting a speech engine leaves it silent until its voice is downloaded again. The program warns of that.
 - Tapping, scrolling, typing and unlocking from the Device screen page on a real device. In particular: that a tap from the PC works at once while a screen reader with explore by touch is on. This is how Android's source is understood, but nobody has tried it here.
 
-- Any real phone, tablet, TV, box, watch, car or headset.
+- Any real phone, tablet, TV, box, watch, car or headset. That counts for Linux too, with a cable or without.
+- The factory reset from the program on Linux.
 - Speech output with JAWS. JAWS was not on the test PC. The connection it uses was tested with another Windows part.
 - 32-bit Windows 10 itself. The 32-bit program was tested on 64-bit Windows.
 - Windows 10. The test machines have Windows 11 and Windows Server. The program uses nothing that Windows 10 does not have.

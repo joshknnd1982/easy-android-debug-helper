@@ -322,12 +322,12 @@ class MainWindow(wx.Dialog):
             ok, words = False, "Stopped."
         self.write(errors.on_lines(words) + "\n\n")
         self.flush()
-        if self.FindFocus() is not self.output:
+        if w.focused(self) is not self.output:
             self.output.SetInsertionPoint(self.latest)
         self.say(words, True)
         if done:
             done(ok)
-        if self.settings["focus_output"] and self.IsActive() and self.FindFocus() is not self.output:
+        if self.settings["focus_output"] and self.IsActive() and w.focused(self) is not self.output:
             self.toggle_output()
 
     def run_steps(self, title, steps, long=False):

@@ -30,6 +30,8 @@ No driver and no setting is needed. On Sona Linux, whoever is logged in may use 
 
 Leave your screen reader running. The program has no voice of its own: Linda or Orca speaks its messages, in your voice and at your rate. A new message stops the one before it, as on Windows.
 
+Two things sound different with Orca. When you come to a list with columns by Tab, Orca says the first column of the selected row; the arrow keys read the whole row. In a message window Orca says the title and the button first, then the text.
+
 Without a running screen reader the messages go out as notifications of the desktop's accessibility system, for others that listen there.
 
 ## Your files
@@ -41,6 +43,6 @@ The first folder moves with `XDG_DATA_HOME`. `EADH_DATA_DIR` names another folde
 
 ## How it is tested
 
-GitHub Actions ([nix.yml](../.github/workflows/nix.yml)) builds the package without the internet and runs the project's tests on Linux. Then the installed program is used by keyboard on a desktop without a screen. Every page is opened, and the name and kind of each control are read as a screen reader reads them. The documented keys are pressed, also while Linda and Orca run, and what they say is written down. One more test connects a real Android 14 in Google's emulator: it reads the screen, installs an app, gives a permission, takes it back, and opens a shell. The parts are in `linux/ci`.
+GitHub Actions ([nix.yml](../.github/workflows/nix.yml)) builds the package without the internet and runs the project's tests on Linux. Then the installed program is used by keyboard on a desktop without a screen. Every page is opened, and the name and kind of each control are read as a screen reader reads them. The documented keys are pressed, also while Linda and Orca run, and what they say is written down. One more test connects a real Android 14 in Google's emulator: it reads the screen and taps in it, installs an app, gives a permission, takes it back, opens a shell, and uninstalls the app. The parts are in `linux/ci`.
 
 It was not tested with a real phone on a cable, and nothing was erased on Linux.

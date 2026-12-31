@@ -15,7 +15,7 @@ import time
 
 import wx
 
-from .. import APP_NAME, log
+from .. import APP_NAME, linux, log
 
 AROUND = {"filler", "scroll pane", "panel"}                 # boxes that wx puts around a control ...
 BESIDE = {"scroll bar", "label", "separator"}               # ... and what else is inside them
@@ -62,8 +62,6 @@ class _Gtk:
                 ("atk-1.0", "atk_object_get_role", number, (pointer,)),
                 ("atk-1.0", "atk_role_get_name", text, (number,)),
                 ("atk-1.0", "atk_object_set_name", None, (pointer, text)),
-                ("atk-1.0", "atk_object_set_role", None, (pointer, number)),
-                ("atk-1.0", "atk_role_for_name", number, (text,)),
                 ("atk-1.0", "atk_object_add_relationship", number, (pointer, number, pointer)),
                 ("atk-1.0", "atk_relation_type_for_name", number, (text,)),
                 ("gobject-2.0", "g_type_check_instance_is_a", number, (pointer, size)),
@@ -151,16 +149,20 @@ def notify(window: int, text: str, interrupt: bool) -> bool:
 
 
 def focused(window):
-    """The control with the focus. wx forgets it after the list of a choice was open, so GTK is asked then."""
-    found = window.FindFocus()
-    if found:
+    """The control with the focus, as GTK knows it. What wx remembers can be an older one, for example after the list of a choice was open."""
+    g, top, found = gtk(), wx.GetTopLevelParent(window), window.FindFocus()
+    inner = g.gtk_window_get_focus(widget(top))
+    if not inner:
         return found
-    g = gtk()
-    inner = g.gtk_window_get_focus(widget(wx.GetTopLevelParent(window)))
-    waiting = list(wx.GetTopLevelParent(window).GetChildren()) if inner else []
+
+    def holds(control):
+        return widget(control) == inner or g.gtk_widget_is_ancestor(inner, widget(control))
+    if found and not found.GetChildren() and holds(found):
+        return found
+    found, waiting = None, list(top.GetChildren())
     while waiting:
         child = waiting.pop()
-        if widget(child) == inner or g.gtk_widget_is_ancestor(inner, widget(child)):
+        if not child.IsTopLevel() and holds(child):
             found, waiting = child, list(child.GetChildren())
     return found
 
@@ -284,12 +286,6 @@ def typed(event, control) -> bool:
 
 # ----- dialogs -----------------------------------------------------------------------------------------------------
 
-def is_dialog(window) -> None:
-    """wx makes its dialogs as plain windows. Only of a dialog Orca also reads the text."""
-    g = gtk()
-    g.atk_object_set_role(g.gtk_widget_get_accessible(widget(window)), g.atk_role_for_name(b"dialog"))
-
-
 def start_with(window, focus) -> None:
     """GTK may give the focus to something else when a window comes up, for example to the default button. focus() puts it where the window wants it."""
     def put():
@@ -311,10 +307,10 @@ ANSWERS = [(wx.YES, wx.ID_YES, "&Yes"), (wx.NO, wx.ID_NO, "&No"), (wx.OK, wx.ID_
 
 
 def message_box(text, title, style=wx.OK, parent=None) -> int:
-    """In place of wx.MessageBox. Orca does not read the text of GTK's own message windows, because the cursor can be put into it. As on
-    Windows, Y and N answer a question, and Escape is Cancel, OK, or No."""
+    """In place of wx.MessageBox. As on Windows, Y and N answer a question, and Escape is Cancel, OK, or No. Linda reads the text of such a
+    window. Orca reads only its title and its button, so it gets the text as a message, after it has read those."""
+    from .widgets import Timer
     window = wx.Dialog(parent, title=title)
-    is_dialog(window)
     outer, row = wx.BoxSizer(wx.VERTICAL), wx.BoxSizer(wx.HORIZONTAL)
     words = wx.StaticText(window, label=text.replace("&", "&&"))
     words.Wrap(window.FromDIP(560))
@@ -332,7 +328,8 @@ def message_box(text, title, style=wx.OK, parent=None) -> int:
     window.SetEscapeId(next(n for a, n, _l in ANSWERS if a == way_out))
     start = buttons[wx.NO] if style & wx.NO_DEFAULT and wx.NO in buttons else next(iter(buttons.values()))
     start.SetDefault()
-    start_with(window, start.SetFocus)
+    reads = Timer(window, lambda: linux.reader() == "orca" and linux.speak(text, False))
+    start_with(window, lambda: (start.SetFocus(), reads.StartOnce(700)))
 
     def key(event):
         answer = {ord("Y"): wx.YES, ord("N"): wx.NO}.get(event.GetKeyCode())
