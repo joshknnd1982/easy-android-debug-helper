@@ -197,8 +197,8 @@ stdenvNoCC.mkDerivation {
   installCheckPhase = ''
     runHook preInstallCheck
     for entry in "$out"/share/applications/*.desktop; do desktop-file-validate "$entry"; done
+    mkdir -p "$TMPDIR/home"
     export HOME=$TMPDIR/home
-    mkdir -p "$HOME"
 
     # the program's own tests. Those of the windows need a desktop: .github/workflows/nix.yml
     python -m pytest -q -p no:cacheprovider --ignore tests/gui --ignore tests/test_real_tools.py tests
