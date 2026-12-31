@@ -106,3 +106,49 @@ jobs:
       - name: Use it
         timeout-minutes: 20
         run: nix-shell linux/ci/shell.nix --run "linux/ci/desktop.sh python linux/ci/play.py ${{ matrix.what }} $PWD/result/bin/easy-android-debug-helper"
+
+  # The installed program beside a running screen reader: Orca, and Linda as
+  # Sona's flake builds it (from Sona's own store of ready-built parts).
+  reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: [orca, linda]
+    env:
+      SONA: github:sona-linux/Sona/15b0681236f2b74aef19e210e7ec4a5a075bd0dc
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://sonalinux.com/sona-cache
+            extra-trusted-public-keys = sona-cache-1:WsRLh2UQXZ6KZ7vphtecs3kJhcG93ymTOcyFo9JTdq0=
+      - name: Build
+        run: nix-build -E 'with import <nixpkgs> { }; callPackage ./package.nix { }' -o result
+      - if: matrix.reader == 'linda'
+        run: nix build -L --no-write-lock-file "$SONA#linda" -o linda
+      - name: Listen
+        timeout-minutes: 25
+        run: |
+          test -e linda && reader="$PWD/linda/bin/linda" || reader=orca
+          nix-shell linux/ci/shell.nix --run "linux/ci/desktop.sh python linux/ci/heard.py ${{ matrix.reader }} $PWD/result/bin/easy-android-debug-helper $reader"
+
+  # The installed program with a real Android 14 in Google's emulator.
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - name: Build
+        run: nix-build -E 'with import <nixpkgs> { }; callPackage ./package.nix { }' -o result
+      - name: Start Android
+        timeout-minutes: 20
+        run: bash linux/ci/emulator.sh "$PWD/result/libexec/easy-android-debug-helper/platform-tools/adb" "$RUNNER_TEMP/android"
+      - name: Use it
+        timeout-minutes: 20
+        run: >-
+          nix-shell linux/ci/shell.nix --run "linux/ci/desktop.sh python linux/ci/device.py $PWD/result/bin/easy-android-debug-helper
+          $PWD/result/libexec/easy-android-debug-helper/platform-tools/adb $RUNNER_TEMP/android"

@@ -90,6 +90,31 @@ def focused(node):
     return None
 
 
+_last = []
+
+
+def _on_focus(event):
+    if event.detail1:
+        _last[:] = [event.source]
+
+
+_listener = Atspi.EventListener.new(_on_focus)
+_listener.register("object:state-changed:focused")
+
+
+def last_focus():
+    """The control that said last that it got the focus. Screen readers listen to the same event."""
+    context = GLib.MainContext.default()
+    while context.iteration(False):
+        pass
+    node = _last[0] if _last else None
+    for _up in range(4):
+        parent = _safe(node.get_parent) if node else None
+        if parent and (role(node) == "table cell" or role(parent) == "combo box"):
+            node = parent
+    return node
+
+
 def rows(table, most=20):
     """(headings, the words of each cell row by row)"""
     count, wide = _safe(Atspi.Table.get_n_rows, table, default=0), _safe(Atspi.Table.get_n_columns, table, default=0)

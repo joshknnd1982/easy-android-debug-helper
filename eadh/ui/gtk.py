@@ -40,6 +40,9 @@ class _Gtk:
                 ("gtk-3", "gtk_label_set_mnemonic_widget", None, (pointer, pointer)),
                 ("gtk-3", "gtk_window_get_focus", pointer, (pointer,)),
                 ("gtk-3", "gtk_widget_is_ancestor", number, (pointer, pointer)),
+                ("gtk-3", "gtk_text_view_get_buffer", pointer, (pointer,)),
+                ("gtk-3", "gtk_text_buffer_get_start_iter", None, (pointer, pointer)),
+                ("gtk-3", "gtk_text_view_get_iter_location", None, (pointer, pointer, pointer)),
                 ("gtk-3", "gtk_text_view_get_indent", number, (pointer,)),
                 ("gtk-3", "gtk_text_view_set_indent", None, (pointer, number)),
                 ("gtk-3", "gtk_tree_path_new_from_string", pointer, (text,)),
@@ -149,15 +152,17 @@ def focused(window):
 
 
 class TextCtrl(wx.TextCtrl):
-    """GTK remembers the measured line where the cursor is, and does not forget it when that line is deleted before it was drawn. The next
-    move of the cursor then ends the whole program: two new texts for a field with the focus, one right after the other, are enough.
-    So GTK is made to forget it before a text goes away. A changed indent does that, and the text is new right afterwards."""
+    """GTK remembers the line that it measured last, and still does so when that line is gone before it was drawn. The next move of the cursor
+    then ends the whole program. A line goes away with a new text, and also when wx freezes a text, because wx puts an empty one in its
+    place meanwhile. So GTK is made to forget the line before and after that."""
 
     def forget(self):
         if self.IsMultiLine():
             g = gtk()
-            view = g.inside(widget(self))
-            indent = g.gtk_text_view_get_indent(view)
+            view, start, place = g.inside(widget(self)), ctypes.create_string_buffer(256), (ctypes.c_int * 4)()
+            g.gtk_text_buffer_get_start_iter(g.gtk_text_view_get_buffer(view), start)
+            g.gtk_text_view_get_iter_location(view, start, place)       # now it remembers the first line of the present text ...
+            indent = g.gtk_text_view_get_indent(view)                   # ... and a changed indent makes it forget all lines of that
             g.gtk_text_view_set_indent(view, indent + 1)
             g.gtk_text_view_set_indent(view, indent)
 
@@ -166,19 +171,35 @@ class TextCtrl(wx.TextCtrl):
         super().SetValue(text)
 
     def Freeze(self):
-        self.forget()                                       # a frozen text is taken out of its view
+        self.forget()
         super().Freeze()
+
+    def Thaw(self):
+        super().Thaw()
+        self.forget()
+
+
+def thawed(page):
+    """A page was frozen while its controls were made."""
+    for control in page.GetChildren():
+        if isinstance(control, TextCtrl):
+            control.forget()
+
+
+def put_cursor(control, index):
+    """GTK's cursor in a list. The arrow keys start from it, and the screen reader follows it."""
+    g = gtk()
+    path = g.gtk_tree_path_new_from_string(str(index).encode())
+    g.gtk_tree_view_set_cursor(g.inside(widget(control)), path, None, 0)
+    g.gtk_tree_path_free(path)
 
 
 class ListBox(wx.ListBox):
     def SetSelection(self, index):
-        """wx only marks the entry. GTK's cursor has to go there too: the arrow keys start from it, and the screen reader follows it."""
+        """wx only marks the entry and leaves the cursor where it was."""
         if 0 <= index < self.GetCount():
-            g = gtk()
-            path = g.gtk_tree_path_new_from_string(str(index).encode())
             with wx.EventBlocker(self, wx.wxEVT_LISTBOX):
-                g.gtk_tree_view_set_cursor(g.inside(widget(self)), path, None, 0)
-            g.gtk_tree_path_free(path)
+                put_cursor(self, index)
         super().SetSelection(index)
 
 

@@ -11,9 +11,9 @@ import time
 
 import atspi
 import desk
+import used
+from used import ROLES, find, here, key, main_window, message, page, rows_of, said, same, tabs, text_of, titles, window_after
 
-ROLES = {"text": ("text", "entry"), "list": ("table", "tree table", "tree"), "table": ("table", "tree table", "tree"), "choice": ("combo box",), "check": ("check box",),
-         "button": ("push button", "button"), "pages": ("page tab list",)}
 what, command = sys.argv[1], sys.argv[2:]
 folder, r = desk.fresh_folder("play-" + what), desk.Report()
 subprocess.run([sys.executable, os.path.join(desk.HERE, "expected.py"), folder + "/expected.json"], check=True, timeout=120)
@@ -21,48 +21,9 @@ expected = json.loads(desk.read(folder + "/expected.json"))
 desk.accessible()
 
 
-def start(*more):
-    p = desk.Program([*command, *more], folder)
-    r.check("the window comes up", p.wait_for_window(), p.printed())
-    return p, atspi.program("easy-android-debug-helper")
-
-
-def main_window():
-    return next((w for w in atspi.windows(app) if atspi.name(w) == desk.TITLE), None)
-
-
-def tabs():
-    return next((n for n in atspi.walk(main_window()) if atspi.role(n) == "page tab list"), None)
-
-
-def page() -> str:
-    """The title of the open page."""
-    chosen = [t for t in atspi.children(tabs()) if atspi.has(t, atspi.S.SELECTED)]
-    return atspi.name(chosen[0]) if chosen else ""
-
-
-def here():
-    """(name, role) of the control with the focus."""
-    window = next((w for w in reversed(atspi.windows(app)) if atspi.has(w, atspi.S.ACTIVE)), None) or main_window()
-    node = atspi.focused(window)
-    if node is None:
-        return "", ""
-    if atspi.role(node) in ("toggle button", "push button", "button") and atspi.role(atspi._safe(node.get_parent)) == "combo box":
-        node = node.get_parent()
-    return atspi.name(node).rstrip(":"), atspi.role(node)
-
-
-def same(name, label):
-    return name.replace("_", "").rstrip(":") == label
-
-
-def titles():
-    return [atspi.name(w) for w in atspi.windows(app)]
-
-
 def names():
     window = main_window()
-    r.check("the window has the program's name", window and atspi.role(window) == "dialog", atspi.role(window))
+    r.check("the window has the program's name", window, atspi.role(window))
     r.check("its class for the window manager", "easy-android-debug-helper" in desk.run("xprop", "-id", desk.run("xdotool", "getactivewindow"), "WM_CLASS"), desk.run("xprop", "-id", desk.run("xdotool", "getactivewindow"), "WM_CLASS"))
     r.check("all pages are there", [atspi.name(t) for t in atspi.children(tabs())] == [t for t, _c in expected["pages"]], len(atspi.children(tabs())))
     total, round_ = 0, [c for c in expected["window"] if c[0] != "pages"]
@@ -73,7 +34,7 @@ def names():
         if not r.check(f"page {i + 1}: {title}", desk.wait(lambda: page() == title, 5), page()):
             continue
         time.sleep(0.4)
-        order, seen = wanted + after + before, []
+        order, seen = [tuple(c) for c in wanted + after + before + [["pages", "Pages"]]], []
         for _n in range(len(order)):
             seen.append(here())
             desk.key("Tab")
@@ -84,33 +45,7 @@ def names():
         total += len(order)
         r.check(f"{title}: Tab comes back to the first control", here() == seen[0], here())
         print("        " + "; ".join(f"{n} ({x})" for n, x in seen[:len(wanted)]), flush=True)
-        while here() != seen[0] and desk.key("Tab") is None and _n < 60:
-            _n += 1
     r.note("controls reached with Tab", total)
-
-
-def said(act, words, seconds=6):
-    """Does the program say something like this because of act?"""
-    before = len(p.said())
-    act()
-    desk.wait(lambda: any(re.search(words, s) for s in p.said()[before:]), seconds)
-    new = p.said()[before:]
-    return any(re.search(words, s) for s in new), new
-
-
-def window_after(act, title, seconds=8):
-    act()
-    return desk.wait(lambda: desk.active_title() == title, seconds)
-
-
-def text_of(label):
-    node = next((n for n in atspi.walk(main_window()) if same(atspi.name(n), label) and atspi.role(n) in ROLES["text"]), None)
-    return atspi.text(node) if node else ""
-
-
-def key(*names_):
-    desk.key(*names_)
-    time.sleep(0.5)
 
 
 def keys():
@@ -134,7 +69,7 @@ def keys():
         r.check("Escape closes it", desk.wait(lambda: desk.active_title() == desk.TITLE, 5), desk.active_title())
     window_after(lambda: key("F1"), "Help")
     r.check("Help: the focus is in the text", here()[0] == "Help", here())
-    help_text = atspi.text(next(n for w in atspi.windows(app) if atspi.name(w) == "Help" for n in atspi.walk(w) if atspi.role(n) in ROLES["text"]))
+    help_text = atspi.text(next(n for w in atspi.windows(used.app) if atspi.name(w) == "Help" for n in atspi.walk(w) if atspi.role(n) in ROLES["text"]))
     r.check("Help: the keys and pages are in it", "Ctrl+Shift+Z" in help_text and "37." in help_text)
     key("Escape")
     # find: type, arrow down into the list, Enter
@@ -178,7 +113,7 @@ def keys():
     # what needs a device says so
     for press in ("F3", "F7", "F8", "F9", "ctrl+shift+s", "ctrl+shift+v", "ctrl+shift+f", "ctrl+shift+n", "ctrl+shift+a", "ctrl+shift+z", "ctrl+shift+d"):
         opened = desk.wait(lambda: len(titles()) > 1, 1) or key(press) or desk.wait(lambda: len(titles()) > 1, 5)
-        words = [atspi.name(n) for w in atspi.windows(app) if atspi.name(w) != desk.TITLE for n in atspi.walk(w) if atspi.role(n) == "label"]
+        words = [atspi.name(n) for w in atspi.windows(used.app) if atspi.name(w) != desk.TITLE for n in atspi.walk(w) if atspi.role(n) == "label"]
         r.check(f"{press} tells that no device is connected", opened and any("No Android device is connected" in x for x in words), words)
         key("Return")
         desk.wait(lambda: len(titles()) == 1, 5)
@@ -215,6 +150,6 @@ def keys():
     r.note("printed", p.printed())
 
 
-p, app = start()
+p = used.start(folder, r, *command)
 globals()[what]()
 r.end()

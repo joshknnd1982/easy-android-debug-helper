@@ -3,6 +3,7 @@ import json
 
 import pytest
 import wx
+from as_read import focus
 from fake import FakePhone
 from test_window import acc, app, check, controls, finish, in_dialog, labels, open_page, press, pump, window  # noqa: F401
 
@@ -32,7 +33,7 @@ def start(window):  # noqa: F811
 def test_the_page_with_the_keyboard(window):  # noqa: F811
     press(window, ord("E"), ctrl=True, shift=True)
     page = window.current
-    assert isinstance(page, ResetPage) and window.pages.index(page) == 11 and window.FindFocus() is page.kind      # the key only opens the page
+    assert isinstance(page, ResetPage) and window.pages.index(page) == 11 and focus(window) is page.kind      # the key only opens the page
     assert not check(controls(page), page.title) and not window.asked and not window.phone.erased
     assert page.kind.GetSelection() == 0 and page.save.GetValue() and not page.card.GetValue()
     assert "both volume buttons" in page.after.GetValue()
@@ -159,7 +160,7 @@ def test_the_pin_dialog(window):  # noqa: F811
 
     def act(d):
         code = labels(d, wx.TextCtrl)[1]
-        seen.append((acc(code)[0], check(controls(d), "PIN"), window.FindFocus() is code or d.FindFocus() is code, code.HasFlag(wx.TE_PASSWORD)))
+        seen.append((acc(code)[0], check(controls(d), "PIN"), focus(window) is code or d.FindFocus() is code, code.HasFlag(wx.TE_PASSWORD)))
         code.SetValue("4321")
         d.EndModal(wx.ID_OK)
     page = open_page(window, ResetPage)

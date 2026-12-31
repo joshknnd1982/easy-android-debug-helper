@@ -5,7 +5,7 @@ import wx
 
 from .. import paths, permissions, removal
 from ..catalog.core import Missing, build, preview
-from ..system import either
+from ..system import LINUX, either
 from . import widgets as w
 from .base import BasePage
 
@@ -63,6 +63,8 @@ class CommandPage(BasePage):
         self.fields_box.Clear(True)
         self.controls = {p.key: self.make(p) for p in c.params}
         self.fields.Thaw()
+        if LINUX:
+            self.fields.Show(bool(c.params))                # the Tab key would stop at an empty panel
         self.Layout()
         self.SetupScrolling(scroll_x=False, scrollToTop=False)
         self.show_preview()

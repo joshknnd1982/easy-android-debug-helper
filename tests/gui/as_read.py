@@ -62,6 +62,10 @@ if LINUX:
         assert role == "table cell", role
         return cells[0][1], LIST_ITEM, SELECTED if selected else 0, "; ".join(f"{h}: {t}" for h, t in cells[1:] if t)
 
+    def focus(window):
+        """The control with the focus."""
+        return gtk.focused(window)
+
     def send_key(control, code):
         subprocess.run(["xdotool", "key", NAMES[code]], check=True)
 
@@ -91,6 +95,10 @@ else:
         """One row as a screen reader gets it from the list view."""
         pointer, child = _pointer(view), VARIANT(index + 1)
         return pointer.accName(child) or "", pointer.accRole(child), pointer.accState(child), pointer.accDescription(child) or ""
+
+    def focus(window):
+        """The control with the focus."""
+        return window.FindFocus()
 
     def send_key(control, code):
         """The message that Windows sends when a key is pressed."""

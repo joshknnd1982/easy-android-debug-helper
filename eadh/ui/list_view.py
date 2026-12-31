@@ -60,6 +60,8 @@ class WindowsListView(_Rows, wx.ListCtrl):
 if LINUX:
     import wx.dataview as dv
 
+    from . import gtk
+
     class ListView(_Rows, dv.DataViewListCtrl):
         """The same for the pages: it tells them about a new selection with the event of a ListCtrl, also when the program made it."""
 
@@ -68,7 +70,17 @@ if LINUX:
             for heading, width in columns:
                 self.AppendTextColumn(heading, width=parent.FromDIP(width), flags=dv.DATAVIEW_COL_RESIZABLE)
             self.rows, self.quiet = [], False
+            self.Bind(wx.EVT_IDLE, self.plain_headings)
             self.Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, lambda e: None if self.quiet else self.selected())
+
+        def plain_headings(self, event):
+            """wx makes buttons of the headings when the list comes up, and the Tab key would stop at them. They do nothing here."""
+            event.Skip()
+            buttons = [c for c in self.GetColumns() if c.IsSortable()]
+            for column in buttons:
+                column.SetSortable(False)
+            if buttons:
+                self.Unbind(wx.EVT_IDLE)
 
         def selected(self):
             event = wx.ListEvent(wx.wxEVT_LIST_ITEM_SELECTED, self.GetId())
@@ -96,11 +108,10 @@ if LINUX:
 
         def choose(self, index):
             if self.rows:
-                item = self.RowToItem(max(0, min(index, len(self.rows) - 1)))
+                index = max(0, min(index, len(self.rows) - 1))
                 self.quiet = True
-                self.Select(item)
-                self.SetCurrentItem(item)
-                self.EnsureVisible(item)
+                gtk.put_cursor(self, index)
+                self.SelectRow(index)
                 self.quiet = False
                 self.selected()
 

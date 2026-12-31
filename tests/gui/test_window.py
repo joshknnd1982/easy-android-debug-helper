@@ -7,7 +7,7 @@ import time
 
 import pytest
 import wx
-from as_read import DOWN, LIST_ITEM, SELECTED, TAB, acc, row_text, send_key, send_letter
+from as_read import DOWN, LIST_ITEM, SELECTED, TAB, acc, focus, row_text, send_key, send_letter
 from fake import FakeAdb, FakePhone, make_apk
 
 from eadh import keys, paths, speech
@@ -153,8 +153,11 @@ def test_every_control_on_every_page_has_a_name_and_a_place(window):
 
 
 def real_key(w, code):
-    send_key(w.FindFocus(), code)
-    pump(seconds=0.08 if LINUX else 0.02)
+    before = focus(w)
+    send_key(before, code)
+    if LINUX:                                               # the key goes a longer way there, through the X server
+        pump(lambda: focus(w) not in (None, before), 2 if code == TAB else 0.08)
+    pump(seconds=0.02)
 
 
 @pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 17, 26, 35, 36])
@@ -162,18 +165,18 @@ def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
     window.show_page(number)
     pump(seconds=0.3)
-    if window.FindFocus() is None:
+    if focus(window) is None:
         pytest.skip("no focus on this desktop")
     if window.current is window.any_page:                    # Tab writes a tab in no field: this one is left with Tab too
         assert not window.any_page.line.HasFlag(wx.TE_PROCESS_TAB)
-    start, seen = window.FindFocus(), []
+    start, seen = focus(window), []
     for _ in range(80):
-        seen.append(window.FindFocus())
+        seen.append(focus(window))
         real_key(window, TAB)
-        if window.FindFocus() is start:
+        if focus(window) is start:
             break
     names = [acc(c)[0] for c in seen]
-    assert window.FindFocus() is start and len(seen) == len(set(seen)), names
+    assert focus(window) is start and len(seen) == len(set(seen)), names
     wanted = controls(window.current) + [c for c in controls(window) if c.GetParent() is window and not isinstance(c, wx.Notebook)]      # Ctrl+Tab does its work
     assert not [acc(c)[0] for c in wanted if c not in seen]
     page_order = [c for c in seen if c in controls(window.current)]
@@ -185,7 +188,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
     seen = []
     for _ in window.pages:
         seen.append(window.current.title)
-        assert window.FindFocus() is window.current.first
+        assert focus(window) is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
     assert len(set(seen)) == len(window.pages) == 37 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
@@ -220,7 +223,7 @@ def test_every_documented_key_works(window, monkeypatch):
             hits.clear()
             press(window, code, bool(ctrl), bool(shift))
             if key == "devices":
-                assert window.FindFocus() is window.device_choice
+                assert focus(window) is window.device_choice
             else:
                 assert hits == [METHOD.get(key, "on_run")], (key, code)
 
@@ -233,11 +236,11 @@ def test_run_a_command_and_read_the_output(window):
     finish(window)
     assert "50 lines. Press F6" in speech.spoken[-1]
     press(window, wx.WXK_F6)
-    assert window.FindFocus() is window.output
+    assert focus(window) is window.output
     line = window.output.PositionToXY(window.output.GetInsertionPoint())[2]
     assert window.output.GetLineText(line).startswith("adb shell many")
     press(window, wx.WXK_F6)
-    assert window.FindFocus() is page.line
+    assert focus(window) is page.line
     page.line.SetValue("fail")
     page.on_run()
     finish(window)
@@ -336,7 +339,7 @@ def test_permissions_are_explained_only_when_asked(window):
     assert name == permissions.title(page.current["name"]) and role == LIST_ITEM and state & SELECTED and "State: " in more
     assert page.about.GetValue().startswith(permissions.plain(page.current))
     press(window, ord("E"), ctrl=True)
-    assert permissions.plain(page.current) in speech.spoken[-1] and window.FindFocus() is page.list
+    assert permissions.plain(page.current) in speech.spoken[-1] and focus(window) is page.list
     order = controls(page)
     assert order[order.index(page.list) + 1] is page.about      # the explanation is one Tab after the list
     page.filter.SetValue("braille")                             # words of the explanation find a permission too
@@ -607,7 +610,7 @@ def test_no_speech_after_taking_back_starts_the_rescue(window):
 
 def test_changes_page(window):
     phone, page = window.phone, open_page(window, P.ChangesPage)
-    assert pump(lambda: page.list.GetString(0) == "No changes by this program", 5) and window.FindFocus() is page.list
+    assert pump(lambda: page.list.GetString(0) == "No changes by this program", 5) and focus(window) is page.list
     window.any_page.open()
     for line in ("adb shell settings put system font_scale 1.3", "wm density 500"):               # also what is typed by hand
         window.show_page(window.pages.index(window.any_page))
@@ -670,7 +673,7 @@ def test_catalog_page_runs_and_asks(window):
     window.show_page(index)
     page.show_command(next(c for c in page.page.commands if c.title == "Delete a file"))
     page.on_run()
-    assert window.told and window.FindFocus() is page.controls["remote"]
+    assert window.told and focus(window) is page.controls["remote"]
     page.controls["remote"].SetValue("/sdcard/it's.txt")
     window.answer = False
     page.on_run()
@@ -817,7 +820,7 @@ def test_uninstall_page(window, monkeypatch):
     assert pump(lambda: len(page.shown_apps) == 3, 5)
     assert [a.name for a in page.shown_apps] == ["Facebook", "Facebook App Manager", "Netflix"]
     page.mark_all()
-    assert window.FindFocus() is page.list and speech.spoken[-1].startswith("3 apps marked.") and page.list.text(0).startswith("Facebook, marked, The Facebook app.")
+    assert focus(window) is page.list and speech.spoken[-1].startswith("3 apps marked.") and page.list.text(0).startswith("Facebook, marked, The Facebook app.")
     page.list.choose(2)
     page.toggle()
     assert speech.spoken[-1] == "Not marked. 2 apps marked" and "marked" not in page.list.text(2)

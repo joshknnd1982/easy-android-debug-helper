@@ -2,7 +2,7 @@
 import json
 
 import wx
-from as_read import PROTECTED
+from as_read import PROTECTED, focus
 from test_device_tools import NOTES, VIEW
 from test_window import acc, app, finish, open_page, press, pump, window  # noqa: F401
 
@@ -26,7 +26,7 @@ def test_the_screen_is_read_and_used_from_the_pc(window):  # noqa: F811
     phone.view = VIEW
     page.on_run()
     finish(window)
-    assert page.list.GetCount() == 8 and window.FindFocus() is page.list and speech.spoken[-1] == "8 items, com.example.shop"
+    assert page.list.GetCount() == 8 and focus(window) is page.list and speech.spoken[-1] == "8 items, com.example.shop"
     page.list.SetSelection(2)
     page.describe()
     assert "btn_cart" in page.about.GetValue()
@@ -37,7 +37,7 @@ def test_the_screen_is_read_and_used_from_the_pc(window):  # noqa: F811
     phone.after_input = other_screen
     press(window, wx.WXK_RETURN)
     finish(window)
-    assert "input tap 990 175" in phone.log and "Cart" in page.list.GetStrings() and window.FindFocus() is page.list
+    assert "input tap 990 175" in phone.log and "Cart" in page.list.GetStrings() and focus(window) is page.list
     assert page.list.GetSelection() == 2                                        # the same button is still selected
     phone.after_input = None
     page.scroll(True)
@@ -109,7 +109,7 @@ def test_notifications_are_read_and_copied(window):  # noqa: F811
     window.phone.notes = NOTES
     page.on_run()
     finish(window)
-    assert speech.spoken[-1] == "4 notifications" and page.list.GetStrings()[0].startswith("Ann, First line") and window.FindFocus() is page.list
+    assert speech.spoken[-1] == "4 notifications" and page.list.GetStrings()[0].startswith("Ann, First line") and focus(window) is page.list
     press(window, wx.WXK_RETURN)
     assert copied == ["First line\n\nCode=1 (second)"]
     no_secrets(window, "First line", "Singer")
@@ -126,7 +126,7 @@ def test_checkup_and_repair(window, monkeypatch):  # noqa: F811
     page.on_run()
     finish(window)
     lines = page.list.GetStrings()
-    assert lines[0].startswith("Problem: ") and lines[-1].startswith("Fine: ") and window.FindFocus() is page.list and "problem" in speech.spoken[-1] and "tip" in speech.spoken[-1]
+    assert lines[0].startswith("Problem: ") and lines[-1].startswith("Fine: ") and focus(window) is page.list and "problem" in speech.spoken[-1] and "tip" in speech.spoken[-1]
     page.list.SetSelection(next(i for i, x in enumerate(lines) if "speech speed" in x))
     page.describe()
     assert "Fix: Set the speech speed to normal." in page.about.GetValue()
