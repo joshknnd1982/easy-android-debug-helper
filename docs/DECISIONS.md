@@ -58,3 +58,11 @@
 56. **Ctrl+Shift+E opens the page and erases nothing.** The one key that destroys data must not be hit by accident. The first control of the page is a choice, not the button.
 57. **After the order to erase, Escape comes too late.** The program then says what is true, not Stopped.
 58. **Accessibility settings are saved before the reset, by themselves.** They are what a blind person needs first on the empty device. The check box can turn it off. Pictures and files are not saved, and the page says so.
+
+## Linux
+
+59. **Linux stands beside Windows.** The Windows code stays as it is. What Linux needs is in `eadh/linux.py`, `eadh/ui/gtk.py` and `linux`, and a text that names a part of the system has both forms in one place, with `either` from `eadh/system.py`.
+60. **Lists with columns are GTK's own on Linux.** wx draws its list view itself there, and a screen reader hears no headings. `wx.dataview` uses GTK's list, which Linda and Orca know. The pages use both in the same way.
+61. **Each control gets its name from GTK.** On Linux a label in front of a control does not name it, and wx's own way to give names does not reach the screen readers.
+62. **Messages go over the desktop's message bus**, to the service that Orca offers for this and that Linda answers too. When neither runs, the message goes out as a notification of the accessibility system. The program has no voice of its own there either.
+63. **The package brings Google's tools.** A package on Sona Linux must work without a download, and Google's own Linux files may not start there. The button for the download stays, for other systems.

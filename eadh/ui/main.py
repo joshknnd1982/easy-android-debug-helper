@@ -113,6 +113,8 @@ class MainWindow(wx.Dialog):
     def welcome(self):
         self.say(WELCOME)
         self.focus_page()
+        if LINUX:
+            w.gtk.start_with(self, self.focus_page)
 
     def focus_page(self):
         first = self.current.first
@@ -512,7 +514,7 @@ class MainWindow(wx.Dialog):
         """Let the user choose an installed app; use(package) gets the answer."""
         if not self.ready():
             return
-        serial, focus = self.serial, self.FindFocus()
+        serial, focus = self.serial, w.focused(self)
 
         def load(flag):
             out = self.adb.shell(f"pm list packages {flag}", serial).out

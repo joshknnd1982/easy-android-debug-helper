@@ -54,6 +54,7 @@ start = " | ".join(reader.new())
 print("        at the start:", start)
 hears("the title of the window", start, desk.TITLE)
 hears("the welcome, a message of the program", start, "Welcome to Josh Kennedy's Easy Android Debug Helper")
+hears("the first control", start, expected["pages"][0][1][0][1])
 r.check("the way of the messages", p.said() and all(s.startswith(f"[{which}]") for s in p.said()), p.said()[:3])
 
 print("--- the first page, control by control")
@@ -78,7 +79,7 @@ print("--- the list of permissions, with columns")
 press("ctrl+4")
 for _ in range(5):
     said = press("Tab")
-hears("the list and its first row", said, "Permissions")
+hears("the list and its first row", said, "Permissions", "Write secure settings")
 for key in ("Down", "Down", "Up", "End", "Home"):
     said = press(key)
     r.check(f"{key} reads the name and the state", "This PC can" in said or "Reserved" in said or "Given" in said or "Only" in said or "restricted" in said.lower(), said)

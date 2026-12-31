@@ -108,10 +108,11 @@ def last_focus():
     while context.iteration(False):
         pass
     node = _last[0] if _last else None
+    around = node
     for _up in range(4):
-        parent = _safe(node.get_parent) if node else None
-        if parent and (role(node) == "table cell" or role(parent) == "combo box"):
-            node = parent
+        around = _safe(around.get_parent) if around else None
+        if around and role(around) in ("combo box", "table"):           # the button inside a choice, the cell of a list
+            return around
     return node
 
 

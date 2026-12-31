@@ -151,7 +151,7 @@ class Dialog(wx.Dialog):
         """Where the focus is when the window opens."""
         control.SetFocus()
         if LINUX:
-            gtk.start_in(self, control)
+            gtk.start_with(self, control.SetFocus)
 
 
 class Picker(Dialog):

@@ -70,6 +70,7 @@ if LINUX:
             for heading, width in columns:
                 self.AppendTextColumn(heading, width=parent.FromDIP(width), flags=dv.DATAVIEW_COL_RESIZABLE)
             self.rows, self.quiet = [], False
+            gtk.first_cells(self)
             self.Bind(wx.EVT_IDLE, self.plain_headings)
             self.Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, lambda e: None if self.quiet else self.selected())
 

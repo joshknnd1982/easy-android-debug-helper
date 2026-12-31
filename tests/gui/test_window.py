@@ -163,6 +163,7 @@ def real_key(w, code):
 @pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 17, 26, 35, 36])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
+    pump(window.IsActive, 5 if LINUX else 0)                # there the desktop needs a moment to bring it to the front
     window.show_page(number)
     pump(seconds=0.3)
     if focus(window) is None:

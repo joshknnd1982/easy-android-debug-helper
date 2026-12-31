@@ -6,7 +6,8 @@ set -eu
 adb=$1; folder=$2
 sdk=${ANDROID_HOME:?The Android SDK is needed}
 image="system-images;android-34;google_apis;x86_64"
-mkdir -p "$folder/app"
+mkdir -p "$folder/app" "$folder/avd"
+export ANDROID_AVD_HOME="$folder/avd"        # both of Google's programs look for the device here
 ls -l /dev/kvm
 sudo chmod 666 /dev/kvm
 

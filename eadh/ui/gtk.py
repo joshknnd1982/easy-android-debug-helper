@@ -4,9 +4,11 @@
 - A list keeps GTK's own cursor on the selected entry, so that the arrow keys go on from there and the screen reader hears it.
 - Letters find an entry in a list or a choice.
 - A mistake of GTK that ends the program is kept away from long texts.
-- Enter in a choice or a check box presses the default button of a dialog, and a dialog starts in the control it was told to.
+- Enter in a choice or a check box presses the default button of a dialog, and a window starts in the control it was told to.
+- Messages and questions are read with their text, and Y and N answer them.
+- Orca starts in the first column of a list.
 
-wxPython has no calls for the first two, so GTK itself is asked. wxPython has loaded it already.
+wxPython has no calls for some of this, so GTK itself is asked. wxPython has loaded it already.
 """
 import ctypes
 import time
@@ -26,6 +28,12 @@ class _List(ctypes.Structure):
 
 
 _List._fields_ = [("data", ctypes.c_void_p), ("next", ctypes.POINTER(_List)), ("prev", ctypes.POINTER(_List))]
+_HowMany, _Which = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p), ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)
+
+
+class _Selection(ctypes.Structure):
+    """AtkSelectionIface: what a list answers when a screen reader asks what is selected in it."""
+    _fields_ = [("types", ctypes.c_size_t * 2), ("add", ctypes.c_void_p), ("clear", ctypes.c_void_p), ("which", _Which), ("how_many", _HowMany)]
 
 
 class _Gtk:
@@ -49,12 +57,15 @@ class _Gtk:
                 ("gtk-3", "gtk_tree_path_free", None, (pointer,)),
                 ("gtk-3", "gtk_tree_view_set_cursor", None, (pointer, pointer, pointer, number)),
                 ("atk-1.0", "atk_object_get_type", size, ()),
+                ("atk-1.0", "atk_selection_get_type", size, ()),
+                ("atk-1.0", "atk_table_get_n_columns", number, (pointer,)),
                 ("atk-1.0", "atk_object_get_role", number, (pointer,)),
                 ("atk-1.0", "atk_role_get_name", text, (number,)),
                 ("atk-1.0", "atk_object_set_name", None, (pointer, text)),
                 ("atk-1.0", "atk_object_add_relationship", number, (pointer, number, pointer)),
                 ("atk-1.0", "atk_relation_type_for_name", number, (text,)),
                 ("gobject-2.0", "g_type_check_instance_is_a", number, (pointer, size)),
+                ("gobject-2.0", "g_type_interface_peek", pointer, (pointer, size)),
                 ("gobject-2.0", "g_signal_lookup", ctypes.c_uint, (text, size)),
                 ("gobject-2.0", "g_signal_emit_by_name", None, (pointer, text, text, number)),
                 ("glib-2.0", "g_set_prgname", None, (text,)),
@@ -108,6 +119,7 @@ def prepare() -> None:
     try:
         gtk().g_set_prgname(PROGRAM.encode())
         gtk().g_set_application_name(APP_NAME.encode())
+        wx.MessageBox = message_box
     except (OSError, AttributeError):
         log.error("GTK could not be asked")
 
@@ -194,6 +206,23 @@ def put_cursor(control, index):
     g.gtk_tree_path_free(path)
 
 
+_answers = []                                               # GTK keeps calling these, so they must live on
+
+
+def first_cells(control) -> None:
+    """GTK tells every cell of the selected row as selected, and Orca begins with any one of them when the Tab key comes to the list. So
+    a list with columns tells the first cell of the row, and Orca begins with the name and not with the state. This counts for all lists."""
+    g = gtk()
+    accessible = g.gtk_widget_get_accessible(g.inside(widget(control)))
+    ways = g.g_type_interface_peek(ctypes.c_void_p.from_address(accessible).value, g.atk_selection_get_type())
+    if _answers or not ways:
+        return
+    ways = _Selection.from_address(ways)
+    cells, cell = _HowMany(ctypes.cast(ways.how_many, ctypes.c_void_p).value), _Which(ctypes.cast(ways.which, ctypes.c_void_p).value)
+    _answers.extend((_HowMany(lambda it: cells(it) // max(1, g.atk_table_get_n_columns(it))), _Which(lambda it, n: cell(it, n * g.atk_table_get_n_columns(it)))))
+    ways.how_many, ways.which = _answers
+
+
 class ListBox(wx.ListBox):
     def SetSelection(self, index):
         """wx only marks the entry and leaves the cursor where it was."""
@@ -253,14 +282,59 @@ def typed(event, control) -> bool:
 
 # ----- dialogs -----------------------------------------------------------------------------------------------------
 
-def start_in(dialog, control) -> None:
-    """GTK gives the focus to the default button when a dialog comes up. Put it where the dialog wants it."""
+def start_with(window, focus) -> None:
+    """GTK may give the focus to something else when a window comes up, for example to the default button. focus() puts it where the window wants it."""
+    def put():
+        if window and not window.IsBeingDeleted():
+            focus()
+
     def active(event):
         event.Skip()
         if event.GetActive():
-            dialog.Unbind(wx.EVT_ACTIVATE, handler=active)
-            wx.CallAfter(lambda: control.SetFocus() if dialog and control and not dialog.IsBeingDeleted() else None)
-    dialog.Bind(wx.EVT_ACTIVATE, active)
+            window.Unbind(wx.EVT_ACTIVATE, handler=active)
+            wx.CallAfter(put)
+    if window.IsActive():
+        wx.CallAfter(put)
+    else:
+        window.Bind(wx.EVT_ACTIVATE, active)
+
+
+ANSWERS = [(wx.YES, wx.ID_YES, "&Yes"), (wx.NO, wx.ID_NO, "&No"), (wx.OK, wx.ID_OK, "OK"), (wx.CANCEL, wx.ID_CANCEL, "Cancel")]
+
+
+def message_box(text, title, style=wx.OK, parent=None) -> int:
+    """In place of wx.MessageBox. Orca does not read the text of GTK's own message windows, because the cursor can be put into it. As on
+    Windows, Y and N answer a question, and Escape is Cancel, OK, or No."""
+    window = wx.Dialog(parent, title=title)
+    outer, row = wx.BoxSizer(wx.VERTICAL), wx.BoxSizer(wx.HORIZONTAL)
+    words = wx.StaticText(window, label=text.replace("&", "&&"))
+    words.Wrap(window.FromDIP(560))
+    outer.Add(words, 1, wx.EXPAND | wx.ALL, 16)
+    buttons = {}
+    for answer, number, label in ANSWERS:
+        if style & answer:
+            buttons[answer] = wx.Button(window, number, label)
+            buttons[answer].Bind(wx.EVT_BUTTON, lambda e, a=answer: window.EndModal(a))
+            row.Add(buttons[answer], 0, wx.LEFT, 8)
+    outer.Add(row, 0, wx.ALIGN_RIGHT | wx.ALL, 12)
+    window.SetSizerAndFit(outer)
+    window.CentreOnParent()
+    way_out = next(a for a in (wx.CANCEL, wx.OK, wx.NO) if a in buttons)
+    window.SetEscapeId(next(n for a, n, _l in ANSWERS if a == way_out))
+    start = buttons[wx.NO] if style & wx.NO_DEFAULT and wx.NO in buttons else next(iter(buttons.values()))
+    start.SetDefault()
+    start_with(window, start.SetFocus)
+
+    def key(event):
+        answer = {ord("Y"): wx.YES, ord("N"): wx.NO}.get(event.GetKeyCode())
+        if answer in buttons and not event.HasAnyModifiers():
+            window.EndModal(answer)
+        else:
+            event.Skip()
+    window.Bind(wx.EVT_CHAR_HOOK, key)
+    answer = window.ShowModal()
+    window.Destroy()
+    return {wx.ID_CANCEL: way_out}.get(answer, answer)
 
 
 def dialog_key(event) -> None:

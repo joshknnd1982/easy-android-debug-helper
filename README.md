@@ -54,6 +54,10 @@ There are also portable zip files, one for each kind of processor. Unpack one an
 
 To remove the program, use Installed apps in Windows Settings. The whole program folder and the downloaded Android tools are deleted. It asks whether your settings should be deleted too; No is the default answer.
 
+## Linux
+
+The program also runs on Linux, with all its pages, commands and keys, and speaks through Linda or Orca. It is made for Sona Linux, and comes as a Nix package that holds adb, fastboot and scrcpy. [The page about Linux](linux/README.md) tells how to install it and what is different there. The rest of this read me names the Windows ways.
+
 ## First start
 
 1. The program looks for Google's Android platform tools, which hold adb. If they are not on your PC, it offers to download them from Google and install them for you. The download is checked against Google's own checksum.
