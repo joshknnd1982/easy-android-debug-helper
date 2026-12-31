@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from . import APP_ID
+from .system import LINUX
 
 
 def data_dir() -> Path:
@@ -11,6 +12,9 @@ def data_dir() -> Path:
     base = os.environ.get("EADH_DATA_DIR")
     if base:
         path = Path(base)
+    elif LINUX:
+        from . import linux
+        path = linux.data_dir()
     else:
         path = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / APP_ID
     path.mkdir(parents=True, exist_ok=True)
@@ -31,6 +35,9 @@ def package_dir() -> Path:
 
 def documents_dir() -> Path:
     """The user's real Documents folder (OneDrive may have moved it)."""
+    if LINUX:
+        from . import linux
+        return linux.documents_dir()
     try:
         import ctypes
         from ctypes import wintypes

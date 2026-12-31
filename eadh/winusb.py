@@ -1,13 +1,15 @@
 """Ask Windows which phones are plugged in, even when USB debugging is off and adb cannot see them.
 
-Uses the Windows configuration manager directly, so it is quick and needs no extra program.
+Uses the Windows configuration manager directly, so it is quick and needs no extra program. On Linux linux.plugged_in reads the
+same from the kernel.
 """
 import ctypes
 import re
 import uuid
 from ctypes import wintypes
 
-from . import log
+from . import linux, log
+from .system import LINUX
 
 PRESENT, BY_CLASS = 0x100, 0x200
 WPD_CLASS = "{eec5ad98-8080-425f-922a-dabf3de3f69a}"            # portable devices: a phone in file transfer mode
@@ -49,6 +51,8 @@ def _has_interface(guid: str) -> bool:
 
 def plugged_in() -> dict:
     """{'names': phones, tablets or cameras in file transfer mode, 'debugging': True when an adb interface is present}"""
+    if LINUX:
+        return linux.plugged_in()
     names, debugging = [], False
     try:
         for instance in _ids(WPD_CLASS):

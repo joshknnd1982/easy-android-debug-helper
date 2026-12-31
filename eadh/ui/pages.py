@@ -8,10 +8,11 @@ import webbrowser
 
 import wx
 
-from .. import changes, device, downloads, errors, log, origin, permissions, rescue, setup_help, sideload, speech, swap, tools_install
+from .. import changes, device, downloads, errors, linux, log, origin, permissions, rescue, setup_help, sideload, speech, swap, tools_install
 from ..adb import Adb, find_platform_tools, looks_failed, sh_quote
 from ..screenreader import (COMPANIONS, KNOWN_READERS, POWERS, SHIZUKU, SYSTEM_ONLY, Reader, accessibility_services, allow_shizuku, enabled_services,
                             is_reader, reader_name, start_shizuku)
+from ..system import LINUX, either
 from . import widgets as w
 from .base import BasePage
 from .list_view import list_view
@@ -56,7 +57,8 @@ class DevicePage(BasePage):
 
     def show_tools(self):
         folder = self.main.adb.folder
-        self.tools.SetValue(f"Installed in {folder}" if self.main.adb.available else "Not installed. Press Install or update Android tools.")
+        came = " They came with this program." if folder and folder == tools_install.built_in() else ""
+        self.tools.SetValue(f"Installed in {folder}{'.' if came else ''}{came}" if self.main.adb.available else "Not installed. Press Install or update Android tools.")
 
     def shown(self):
         self.show_tools()
@@ -187,6 +189,9 @@ class DevicePage(BasePage):
     # tools
 
     def install(self, asked=False):
+        if tools_install.built_in():
+            self.use_built_in()
+            return
         if not asked and not self.main.ask("Google's Android platform tools (adb and fastboot, about 8 megabytes) will be downloaded from Google and installed for you only. "
                                            "Google's license terms apply. The button Google's license terms opens them.\n\nDo you accept the terms and want to install the tools now?"):
             return
@@ -217,21 +222,34 @@ class DevicePage(BasePage):
         job = main.job if main.start_job("Installing Android tools", work, done) else None
         job = job or main.job
 
+    def use_built_in(self):
+        """Linux: the program's package brings the tools along, so there is nothing to download."""
+        main, own = self.main, tools_install.built_in()
+        back = main.adb.folder != own
+        if back:
+            main.adb.stop_server()
+            main.adb.folder, main.settings["tools_folder"] = own, ""
+            main.settings.save()
+            main.wake.set()
+        self.show_tools()
+        main.tell(("The Android tools that came with this program are used again." if back else "Android's tools came with this program, so there is nothing to install.") + " A newer version of this program brings newer tools.")
+
     def choose_folder(self):
-        with wx.DirDialog(self, "Choose the folder that holds adb.exe", self.main.adb.folder) as d:
+        with wx.DirDialog(self, either("Choose the folder that holds adb.exe", "Choose the folder that holds adb"), self.main.adb.folder) as d:
             if d.ShowModal() != wx.ID_OK:
                 return
             folder = d.GetPath()
         for candidate in (folder, os.path.join(folder, "platform-tools")):
             if Adb(candidate).available:
                 self.main.adb.stop_server()
-                self.main.adb.folder = self.main.settings["tools_folder"] = candidate
+                self.main.adb.folder = candidate
+                self.main.settings["tools_folder"] = "" if candidate == tools_install.built_in() else candidate
                 self.main.settings.save()
                 self.show_tools()
                 self.main.wake.set()
                 self.main.say("The tools folder is set")
                 return
-        self.main.tell("There is no adb.exe in that folder. What you can do: choose the folder platform-tools itself, or press the button Install or update Android tools.")
+        self.main.tell(either("There is no adb.exe in that folder.", "There is no adb in that folder.") + " What you can do: choose the folder platform-tools itself, or press the button Install or update Android tools.")
 
 
 # ----- Speech rescue -----------------------------------------------------------------------------------------------
@@ -1060,9 +1078,11 @@ EXPLORE = [      # title, how to list, how to read names, how to ask for help, h
 
 
 def split_line(line: str) -> list:
-    """Split a command line the way Windows programs do."""
+    """Split a command line the way the programs of this system do."""
     if not line.strip():
         return []
+    if LINUX:
+        return linux.split_line(line)
     count = ctypes.c_int()
     parse = ctypes.windll.shell32.CommandLineToArgvW
     parse.restype = ctypes.POINTER(ctypes.c_wchar_p)
@@ -1197,7 +1217,10 @@ class AnyPage(BasePage):
         argv = self.main.adb.argv(["shell"], self.main.serial)
         log.info("open a shell window")
         try:
-            subprocess.Popen(argv, creationflags=subprocess.CREATE_NEW_CONSOLE, env=self.main.adb.env(), cwd=tempfile.gettempdir())
+            if LINUX:
+                linux.open_terminal(argv, self.main.adb.env())
+            else:
+                subprocess.Popen(argv, creationflags=subprocess.CREATE_NEW_CONSOLE, env=self.main.adb.env(), cwd=tempfile.gettempdir())
             self.main.say("A new window with the device's shell opens. Type exit to close it.")
         except OSError as e:
             self.main.tell(f"The window could not be opened. {errors.of_exception(e)}")

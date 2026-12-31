@@ -8,6 +8,7 @@ import pytest
 from fake import PERM, FakeAdb, FakePhone, make_apk
 
 from eadh import adb, apkinfo, device, log, newreader, permissions, rescue, screenreader, setup_help, sideload, tools_install
+from eadh.system import LINUX
 
 
 def connect(**more):
@@ -419,8 +420,10 @@ FEED = """<sdk><remotePackage path="platform-tools"><revision><major>99</major><
 
 
 def test_tools_download_choice_and_safety(tmp_path):
-    p = tools_install.pick_package(FEED)
-    assert p["version"] == (37, 0, 3) and p["url"].endswith("pt-win.zip") and p["checksum"] == "cc"
+    for host, file, checksum in (("windows", "pt-win.zip", "cc"), ("linux", "pt-linux.zip", "bb")):
+        p = tools_install.pick_package(FEED, host)
+        assert p["version"] == (37, 0, 3) and p["url"].endswith(file) and p["checksum"] == checksum
+    assert tools_install.pick_package(FEED) == tools_install.pick_package(FEED, "linux" if LINUX else "windows")
     evil = tmp_path / "evil.zip"
     with zipfile.ZipFile(evil, "w") as z:
         z.writestr("../../outside.txt", "x")

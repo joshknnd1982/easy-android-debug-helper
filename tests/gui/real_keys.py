@@ -1,8 +1,10 @@
 """Press every documented key on a real keyboard queue and see that the window reacts. This takes over the keyboard, so it
-only runs on GitHub's test machines, never on a person's PC. Started by: python tests/run_gui.py --keys"""
+only runs on GitHub's test machines, never on a person's PC. On Linux the keyboard belongs to an X server of its own.
+Started by: python tests/run_gui.py --keys"""
 import ctypes
 import os
 import pathlib
+import subprocess
 import sys
 import threading
 import time
@@ -10,8 +12,10 @@ import time
 if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("This test takes over the keyboard. It only runs on GitHub's test machines.")
 
-import win32con  # noqa: E402
-import win32gui  # noqa: E402
+LINUX = sys.platform.startswith("linux")
+if not LINUX:
+    import win32con
+    import win32gui
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).resolve().parent)]
 import conftest  # noqa: E402, F401
@@ -22,17 +26,31 @@ from test_window import METHOD, PRESS  # noqa: E402
 from eadh.settings import Settings  # noqa: E402
 from eadh.ui.main import MainWindow  # noqa: E402
 
-VK = {wx.WXK_TAB: win32con.VK_TAB, wx.WXK_PAGEDOWN: win32con.VK_NEXT, wx.WXK_PAGEUP: win32con.VK_PRIOR, wx.WXK_ESCAPE: win32con.VK_ESCAPE}
 hits, problems, focus, reached = [], [], [], []
 
+if not LINUX:
+    VK = {wx.WXK_TAB: win32con.VK_TAB, wx.WXK_PAGEDOWN: win32con.VK_NEXT, wx.WXK_PAGEUP: win32con.VK_PRIOR, wx.WXK_ESCAPE: win32con.VK_ESCAPE}
+    EXTENDED = (win32con.VK_NEXT, win32con.VK_PRIOR)        # without this flag Windows takes them for the keys on the number pad
+    press_key = ctypes.windll.user32.keybd_event            # the same function in pywin32 312 sends key 0 on ARM64
 
-EXTENDED = (win32con.VK_NEXT, win32con.VK_PRIOR)            # without this flag Windows takes them for the keys on the number pad
+
+def x_key(code, ctrl, shift, pad):
+    """The same through the X server of the separate desktop."""
+    name = {wx.WXK_TAB: "Tab", wx.WXK_PAGEDOWN: "KP_Next" if pad else "Next", wx.WXK_PAGEUP: "KP_Prior" if pad else "Prior", wx.WXK_ESCAPE: "Escape"}.get(code)
+    name = name or (f"F{code - wx.WXK_F1 + 1}" if wx.WXK_F1 <= code <= wx.WXK_F12 else chr(code).lower())
+    subprocess.run(["xdotool", "key", "+".join(["ctrl"] * ctrl + ["shift"] * shift + [name])], check=True)
+    time.sleep(0.25)
 
 
-press_key = ctypes.windll.user32.keybd_event                # the same function in pywin32 312 sends key 0 on ARM64
+def in_front(window) -> bool:
+    if not LINUX:
+        return win32gui.GetForegroundWindow() == window.GetHandle()
+    return subprocess.run(["xdotool", "getactivewindow", "getwindowname"], capture_output=True, text=True).stdout.strip() == window.GetTitle()
 
 
 def key(code, ctrl=False, shift=False, pad=False):
+    if LINUX:
+        return x_key(code, bool(ctrl), bool(shift), pad)
     vk = VK.get(code) or (win32con.VK_F1 + code - wx.WXK_F1 if wx.WXK_F1 <= code <= wx.WXK_F12 else code)
     held = [k for k, on in ((win32con.VK_CONTROL, ctrl), (win32con.VK_SHIFT, shift)) if on]
     flag = win32con.KEYEVENTF_EXTENDEDKEY if vk in EXTENDED and not pad else 0
@@ -46,17 +64,19 @@ def key(code, ctrl=False, shift=False, pad=False):
 def typist(window):
     time.sleep(1.5)
     for _ in range(20):
-        front = win32gui.GetForegroundWindow()
-        if front == window.GetHandle():
+        if in_front(window):
             break
         key(wx.WXK_ESCAPE)                                  # closes a menu or welcome window of the machine, and lets this program come to the front
         wx.CallAfter(window.Raise)
+        if LINUX:
+            time.sleep(0.5)
+            continue
         try:
             win32gui.SetForegroundWindow(window.GetHandle())
         except win32gui.error:
             pass
     else:
-        problems.append(f"the window is not in front, but {win32gui.GetWindowText(front)!r}")
+        problems.append(f"the window is not in front, but {subprocess.run(['xdotool', 'getactivewindow', 'getwindowname'], capture_output=True, text=True).stdout if LINUX else win32gui.GetWindowText(win32gui.GetForegroundWindow())!r}")
     for name, ways in PRESS.items():
         for code, ctrl, shift in ways:
             for pad in (False, True) if code in (wx.WXK_PAGEDOWN, wx.WXK_PAGEUP) else (False,):

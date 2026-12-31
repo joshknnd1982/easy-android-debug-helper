@@ -13,6 +13,7 @@ import pytest
 from fake import PERM, FakeAdb, FakePhone, make_apk
 
 from eadh import apkinfo, changes, checkup, downloads, errors, finish, newreader, origin, rescue, screenreader, sideload, swap
+from eadh.system import LINUX
 
 SANDFLY, TALKBACK, ESPEAK, GOOGLE, GAME = "io.github.aaron_gh.sandfly", "com.google.android.marvin.talkback", "com.reecedunn.espeak", "com.google.android.tts", "com.example.game"
 MENU, PLAY, OPEN = screenreader.SHORTCUT_MENU, origin.PLAY, downloads._open
@@ -70,6 +71,8 @@ def bench(tmp_path):
 
 def shell():
     """The shell that comes with Git. The bash of Windows itself is another one, which may not be set up."""
+    if LINUX:
+        return shutil.which("bash")
     git = shutil.which("git")
     places = [p / "bin" / "bash.exe" for p in pathlib.Path(git).resolve().parents] if git else []
     return next((str(p) for p in places if p.is_file()), "")

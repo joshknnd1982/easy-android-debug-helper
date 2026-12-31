@@ -2,6 +2,7 @@ THIRD PARTY NOTICES
 
 Easy Android Debug Helper has the MIT License, see LICENSE. It contains or was made with these parts of others.
 Google's Android platform tools (adb and fastboot) are not included. The program downloads them from Google when you say yes, and Google's own terms apply to them.
+The Nix package for Linux takes adb, fastboot, scrcpy and the other tools from Nix, or builds them from Android's public source code. Each has its own license there, most of them the Apache License 2.0. They are not part of this repository.
 
 Contents
 

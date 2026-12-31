@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import errors, log, paths
+from .system import LINUX, either
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PLATFORM_TOOLS = ("adb", "fastboot", "etc1tool", "hprof-conv", "sqlite3", "mke2fs", "make_f2fs")
@@ -68,7 +69,7 @@ class Device:
             "sideload": "waiting for a system update file",
             "rescue": "in rescue mode",
             "bootloader": "in the bootloader (fastboot)",
-            "no permissions": "blocked by a USB driver problem",
+            "no permissions": either("blocked by a USB driver problem", "blocked, because Linux does not let you use it over USB"),
         }.get(self.state, self.state)
         how = "emulator" if self.serial.startswith("emulator-") else "Wi-Fi or network" if self.wireless else "USB"
         return f"{self.name}, {words}, {how}, {self.serial}"
@@ -98,9 +99,9 @@ def sh_quote(text: str) -> str:
 # ----- finding the tools -------------------------------------------------------------------------------------------
 
 def _exe(folder, name: str):
-    for ext in (".exe", ".bat", ".cmd"):
+    for ext in ("",) if LINUX else (".exe", ".bat", ".cmd"):
         path = Path(folder) / (name + ext)
-        if path.is_file():
+        if path.is_file() and (not LINUX or os.access(path, os.X_OK)):
             return str(path)
     return None
 
@@ -113,6 +114,8 @@ def sdk_roots() -> list:
     for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
         if base:
             roots += [os.path.join(base, "Android", "android-sdk"), os.path.join(base, "Android", "Sdk")]
+    if LINUX:
+        roots.append(os.path.expanduser("~/Android/Sdk"))           # where Android Studio puts it
     return [r for r in dict.fromkeys(roots) if r and os.path.isdir(r)]
 
 
@@ -127,13 +130,14 @@ def candidate_folders(chosen: str = "") -> list:
     if local and winget.is_dir():
         for pattern in ("Google.PlatformTools*/platform-tools", "Genymobile.scrcpy*/scrcpy-*"):
             folders += [str(p) for p in winget.glob(pattern)]
-    drive = os.environ.get("SystemDrive", "C:")
-    folders += [drive + r"\platform-tools", drive + r"\adb"]
+    if not LINUX:
+        drive = os.environ.get("SystemDrive", "C:")
+        folders += [drive + r"\platform-tools", drive + r"\adb"]
     return [f for f in dict.fromkeys(folders) if f]
 
 
 def find_platform_tools(chosen: str = "") -> str:
-    """The folder that holds adb.exe, or an empty string."""
+    """The folder that holds adb, or an empty string."""
     for folder in candidate_folders(chosen):
         if _exe(folder, "adb"):
             return folder
@@ -226,7 +230,7 @@ class Adb:
         env.pop("ANDROID_SERIAL", None)           # the device is always chosen in the program
         if self.folder:
             env["PATH"] = self.folder + os.pathsep + env.get("PATH", "")
-            env["ADB"] = os.path.join(self.folder, "adb.exe")
+            env["ADB"] = os.path.join(self.folder, either("adb.exe", "adb"))
         return env
 
     def ensure_server(self) -> None:
@@ -280,7 +284,7 @@ class Adb:
     def stream(self, argv: list, on_text, stop: threading.Event = None, timeout: float = None, private: str = "") -> Result:
         """Run a command, hand its text to on_text as it comes, and return everything at the end.
         private: what the log says in place of the command and its answer, when they hold something personal."""
-        if os.path.basename(argv[0]).lower() == "adb.exe":
+        if os.path.basename(argv[0]).lower() == either("adb.exe", "adb"):
             self.ensure_server()
         started = time.monotonic()
         log.info(f"run {private or argv}")

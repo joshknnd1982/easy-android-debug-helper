@@ -1,38 +1,24 @@
 """The real window with a simulated phone: names, tab order, keys and the main jobs. Names are read through the same
-Windows interface that screen readers use (MSAA)."""
-import ctypes
+interface that screen readers use (as_read.py)."""
 import os
 import pathlib
 import re
 import time
 
-import comtypes
 import pytest
 import wx
-from comtypes.automation import VARIANT
+from as_read import DOWN, LIST_ITEM, SELECTED, TAB, acc, focus, row_text, send_key, send_letter
 from fake import FakeAdb, FakePhone, make_apk
 
 from eadh import keys, paths, speech
 from eadh.settings import Settings
+from eadh.system import LINUX, either
 from eadh.ui import pages as P
 from eadh.ui.command_page import CommandPage
+from eadh.ui.list_view import ListView
 from eadh.ui.main import MainWindow
 
-comtypes.CoInitialize()
-from comtypes.client import GetModule  # noqa: E402
-
-GetModule("oleacc.dll")
-from comtypes.gen.Accessibility import IAccessible  # noqa: E402
-
-FOCUSABLE = (wx.TextCtrl, wx.ListBox, wx.ListCtrl, wx.Choice, wx.CheckBox, wx.Button, wx.Notebook)
-
-
-def acc(control):
-    """(name, role, states) as a screen reader gets them."""
-    pointer = ctypes.POINTER(IAccessible)()
-    ctypes.oledll.oleacc.AccessibleObjectFromWindow(ctypes.c_void_p(control.GetHandle()), 0xFFFFFFFC, ctypes.byref(IAccessible._iid_), ctypes.byref(pointer))
-    me = VARIANT(0)
-    return (pointer.accName(me) or "", pointer.accRole(me), pointer.accState(me))
+FOCUSABLE = (wx.TextCtrl, wx.ListBox, ListView, wx.Choice, wx.CheckBox, wx.Button, wx.Notebook)
 
 
 @pytest.fixture(scope="module")
@@ -167,28 +153,31 @@ def test_every_control_on_every_page_has_a_name_and_a_place(window):
 
 
 def real_key(w, code):
-    """The message that Windows sends when a key is pressed."""
-    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(w.FindFocus().GetHandle()), 0x100, code, 1)
+    before = focus(w)
+    send_key(before, code)
+    if LINUX:                                               # the key goes a longer way there, through the X server
+        pump(lambda: focus(w) not in (None, before), 2 if code == TAB else 0.08)
     pump(seconds=0.02)
 
 
 @pytest.mark.parametrize("number", [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 17, 26, 35, 36])
 def test_real_tab_key_reaches_everything(window, number):
     """Press Tab until the start comes again. Every control of the page and of the window must be met once."""
+    pump(window.IsActive, 5 if LINUX else 0)                # there the desktop needs a moment to bring it to the front
     window.show_page(number)
     pump(seconds=0.3)
-    if window.FindFocus() is None:
+    if focus(window) is None:
         pytest.skip("no focus on this desktop")
     if window.current is window.any_page:                    # Tab writes a tab in no field: this one is left with Tab too
         assert not window.any_page.line.HasFlag(wx.TE_PROCESS_TAB)
-    start, seen = window.FindFocus(), []
+    start, seen = focus(window), []
     for _ in range(80):
-        seen.append(window.FindFocus())
-        real_key(window, 0x09)
-        if window.FindFocus() is start:
+        seen.append(focus(window))
+        real_key(window, TAB)
+        if focus(window) is start:
             break
     names = [acc(c)[0] for c in seen]
-    assert window.FindFocus() is start and len(seen) == len(set(seen)), names
+    assert focus(window) is start and len(seen) == len(set(seen)), names
     wanted = controls(window.current) + [c for c in controls(window) if c.GetParent() is window and not isinstance(c, wx.Notebook)]      # Ctrl+Tab does its work
     assert not [acc(c)[0] for c in wanted if c not in seen]
     page_order = [c for c in seen if c in controls(window.current)]
@@ -200,7 +189,7 @@ def test_ctrl_tab_goes_through_all_pages(window):
     seen = []
     for _ in window.pages:
         seen.append(window.current.title)
-        assert window.FindFocus() is window.current.first
+        assert focus(window) is window.current.first
         press(window, wx.WXK_TAB, ctrl=True)
     assert len(set(seen)) == len(window.pages) == 37 and window.current is window.pages[0]
     press(window, wx.WXK_TAB, ctrl=True, shift=True)
@@ -235,7 +224,7 @@ def test_every_documented_key_works(window, monkeypatch):
             hits.clear()
             press(window, code, bool(ctrl), bool(shift))
             if key == "devices":
-                assert window.FindFocus() is window.device_choice
+                assert focus(window) is window.device_choice
             else:
                 assert hits == [METHOD.get(key, "on_run")], (key, code)
 
@@ -248,11 +237,11 @@ def test_run_a_command_and_read_the_output(window):
     finish(window)
     assert "50 lines. Press F6" in speech.spoken[-1]
     press(window, wx.WXK_F6)
-    assert window.FindFocus() is window.output
+    assert focus(window) is window.output
     line = window.output.PositionToXY(window.output.GetInsertionPoint())[2]
     assert window.output.GetLineText(line).startswith("adb shell many")
     press(window, wx.WXK_F6)
-    assert window.FindFocus() is page.line
+    assert focus(window) is page.line
     page.line.SetValue("fail")
     page.on_run()
     finish(window)
@@ -332,14 +321,6 @@ def test_permission_page(window):
     assert len(page.shown_now) > 1500 and page.list.GetItemCount() == len(page.shown_now)
 
 
-def row_text(view, index):
-    """One row as a screen reader gets it from the list view."""
-    pointer = ctypes.POINTER(IAccessible)()
-    ctypes.oledll.oleacc.AccessibleObjectFromWindow(ctypes.c_void_p(view.GetHandle()), 0xFFFFFFFC, ctypes.byref(IAccessible._iid_), ctypes.byref(pointer))
-    child = VARIANT(index + 1)
-    return pointer.accName(child) or "", pointer.accRole(child), pointer.accState(child), pointer.accDescription(child) or ""
-
-
 def test_permissions_are_explained_only_when_asked(window):
     """The explanation waits in the box after the list. It is spoken with Ctrl+E, never by moving through the list."""
     from eadh import permissions
@@ -351,15 +332,15 @@ def test_permissions_are_explained_only_when_asked(window):
     page.list.SetFocus()
     pump(seconds=0.6)
     speech.spoken.clear()
-    real_key(window, 0x28)                                      # Down
-    real_key(window, 0x28)
+    real_key(window, DOWN)
+    real_key(window, DOWN)
     pump(seconds=0.6)
     assert page.list.GetSelection() == 2 and speech.spoken == []
     name, role, state, more = row_text(page.list, 2)
-    assert name == permissions.title(page.current["name"]) and role == 34 and state & 0x2 and "State: " in more       # 34 list item, 2 selected
+    assert name == permissions.title(page.current["name"]) and role == LIST_ITEM and state & SELECTED and "State: " in more
     assert page.about.GetValue().startswith(permissions.plain(page.current))
     press(window, ord("E"), ctrl=True)
-    assert permissions.plain(page.current) in speech.spoken[-1] and window.FindFocus() is page.list
+    assert permissions.plain(page.current) in speech.spoken[-1] and focus(window) is page.list
     order = controls(page)
     assert order[order.index(page.list) + 1] is page.about      # the explanation is one Tab after the list
     page.filter.SetValue("braille")                             # words of the explanation find a permission too
@@ -372,6 +353,29 @@ def test_permissions_are_explained_only_when_asked(window):
     assert speech.spoken[-1] == "No permission is selected"
 
 
+def test_a_changed_word_in_a_list_is_told(window):
+    """A screen reader must not read the old state of a permission after it was given."""
+    window.show_page(3)
+    view = window.pages[3].list
+    before = view.rows
+    view.set_rows([("Camera", "Not granted"), ("Contacts", "Not granted")])
+    pump(seconds=0.3)
+    assert "Not granted" in row_text(view, 1)[3]
+    view.set_rows([("Camera", "Not granted"), ("Contacts", "Granted")])
+    pump(seconds=0.3)
+    assert "Granted" in row_text(view, 1)[3] and "Not granted" in row_text(view, 0)[3]
+    view.set_rows(before)
+
+
+@pytest.mark.skipif(not LINUX, reason="only wx for GTK remembers an old focus")
+def test_the_focus_is_the_real_one(window, monkeypatch):
+    window.show_page(0)
+    pump(seconds=0.3)
+    first = window.current.first
+    monkeypatch.setattr(window, "FindFocus", lambda: window.output, raising=False)
+    assert focus(window) is first
+
+
 def test_letters_find_a_permission(window):
     page = window.pages[3]
     window.show_page(3)
@@ -380,8 +384,8 @@ def test_letters_find_a_permission(window):
     page.list.SetFocus()
     pump(seconds=0.3)
     for letter in "vib":
-        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(page.list.GetHandle()), 0x102, ord(letter), 1)
-        pump(seconds=0.02)
+        send_letter(page.list, letter)
+        pump(seconds=0.08 if LINUX else 0.02)
     assert page.list.rows[page.list.GetSelection()][0].lower().startswith("vib")
 
 
@@ -630,7 +634,7 @@ def test_no_speech_after_taking_back_starts_the_rescue(window):
 
 def test_changes_page(window):
     phone, page = window.phone, open_page(window, P.ChangesPage)
-    assert pump(lambda: page.list.GetString(0) == "No changes by this program", 5) and window.FindFocus() is page.list
+    assert pump(lambda: page.list.GetString(0) == "No changes by this program", 5) and focus(window) is page.list
     window.any_page.open()
     for line in ("adb shell settings put system font_scale 1.3", "wm density 500"):               # also what is typed by hand
         window.show_page(window.pages.index(window.any_page))
@@ -693,7 +697,7 @@ def test_catalog_page_runs_and_asks(window):
     window.show_page(index)
     page.show_command(next(c for c in page.page.commands if c.title == "Delete a file"))
     page.on_run()
-    assert window.told and window.FindFocus() is page.controls["remote"]
+    assert window.told and focus(window) is page.controls["remote"]
     page.controls["remote"].SetValue("/sdcard/it's.txt")
     window.answer = False
     page.on_run()
@@ -823,7 +827,7 @@ def test_errors_are_told_in_plain_words_with_a_workaround(window, monkeypatch):
     def breaks(*_a, **_k):
         raise PermissionError(13, "Permission denied")
     monkeypatch.setattr(window.adb, "stream", breaks)
-    assert "Windows did not allow it. What you can do: " in run("fail")
+    assert f"{either('Windows', 'Linux')} did not allow it. What you can do: " in run("fail")
     monkeypatch.setattr(window.adb, "exe", lambda tool="adb": "")
     page.line.SetValue("aapt2 dump x")
     page.on_run()
@@ -840,7 +844,7 @@ def test_uninstall_page(window, monkeypatch):
     assert pump(lambda: len(page.shown_apps) == 3, 5)
     assert [a.name for a in page.shown_apps] == ["Facebook", "Facebook App Manager", "Netflix"]
     page.mark_all()
-    assert window.FindFocus() is page.list and speech.spoken[-1].startswith("3 apps marked.") and page.list.text(0).startswith("Facebook, marked, The Facebook app.")
+    assert focus(window) is page.list and speech.spoken[-1].startswith("3 apps marked.") and page.list.text(0).startswith("Facebook, marked, The Facebook app.")
     page.list.choose(2)
     page.toggle()
     assert speech.spoken[-1] == "Not marked. 2 apps marked" and "marked" not in page.list.text(2)

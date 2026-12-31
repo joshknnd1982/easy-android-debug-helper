@@ -2,6 +2,11 @@
 import wx
 import wx.lib.scrolledpanel as scrolled
 
+from ..system import LINUX
+
+if LINUX:
+    from . import gtk
+
 
 class BasePage(scrolled.ScrolledPanel):
     title = ""
@@ -22,6 +27,8 @@ class BasePage(scrolled.ScrolledPanel):
             self.SetupScrolling(scroll_x=False, scrollToTop=False)
             self.Layout()
             self.Thaw()
+            if LINUX:
+                gtk.thawed(self)
         self.shown()
 
     def build(self):

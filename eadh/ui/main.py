@@ -6,9 +6,10 @@ import time
 
 import wx
 
-from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, finish, keys, log, newreader, origin, paths, repair, rescue, reset, screen, screenreader, setup_help, speech, winusb
+from .. import APP_NAME, ISSUES_URL, VERSION, WELCOME, WINDOW_TITLE, apkinfo, catalog, changes, device, errors, finish, keys, linux, log, newreader, origin, paths, repair, rescue, reset, screen, screenreader, setup_help, speech, winusb
 from ..adb import Adb, Result, find_platform_tools
 from ..settings import Settings
+from ..system import LINUX, either
 from . import widgets as w
 from .command_page import CommandPage
 
@@ -56,7 +57,7 @@ class MainWindow(wx.Dialog):
         self.devices, self.infos, self.serial, self.usb = [], {}, "", {"names": [], "debugging": False}
         self.last_package, self.job, self.rescue_now, self.closing = "", None, rescue_now, False
         self.chunks, self.kept, self.pending, self.lock, self.latest, self.back = [], 0, [], threading.Lock(), 0, None
-        self.apps_cache, self.book_of_changes, self.erasing = {}, changes.Book(), None
+        self.apps_cache, self.book_of_changes, self.erasing, self.waiting = {}, changes.Book(), None, None
         self.build()
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.Bind(wx.EVT_CLOSE, self.on_close)
@@ -82,6 +83,8 @@ class MainWindow(wx.Dialog):
         self.status = w.reading_box(self, outer, "Status", 38, 0, "Looking for devices")
         self.book = wx.Notebook(self, style=wx.NB_MULTILINE)
         self.book.SetName("Pages")
+        if LINUX:
+            w.gtk.name(self.book, "Pages")
         self.pages = [kind(self.book, self) for kind in (DevicePage, RescuePage, ReaderPage, PermissionPage, SideloadPage, ChangesPage, ScreenPage, NoticesPage, CheckupPage, RemovalPage, OriginPage, ResetPage)]
         self.pages += [CommandPage(self.book, self, p) for p in catalog.PAGES]
         self.pages.append(AnyPage(self.book, self))
@@ -108,8 +111,19 @@ class MainWindow(wx.Dialog):
         return self.pages[max(0, self.book.GetSelection())]
 
     def welcome(self):
+        if LINUX:
+            self.waiting = []                                   # Orca breaks off a message when a new window comes up, so messages wait for that
+            self.begin = w.Timer(self, self.let_speak)
+            self.begin.StartOnce(5000)
+            w.gtk.start_with(self, lambda: (self.focus_page(), self.begin.StartOnce(700)))
         self.say(WELCOME)
         self.focus_page()
+
+    def let_speak(self):
+        """The window is up and was read: now the messages from the start."""
+        messages, self.waiting = self.waiting or [], None
+        for text, interrupt in messages:
+            self.say(text, interrupt)
 
     def focus_page(self):
         first = self.current.first
@@ -132,7 +146,12 @@ class MainWindow(wx.Dialog):
     # ----- speaking and asking -------------------------------------------------------------------------------------
 
     def say(self, text, interrupt=False):
-        speech.say(text, interrupt, self.GetHandle())
+        if LINUX and self.waiting is not None:
+            self.waiting.append((text, interrupt))
+        elif LINUX:
+            speech.say(text, interrupt, w.gtk.widget(self), w.gtk.notify)
+        else:
+            speech.say(text, interrupt, self.GetHandle())
 
     def tell(self, text):
         wx.MessageBox(text, APP_NAME, wx.OK | wx.ICON_INFORMATION, self)
@@ -237,7 +256,7 @@ class MainWindow(wx.Dialog):
             return reset.WORKING
         if d is None:
             if self.usb["names"]:
-                return f"Windows sees {', '.join(self.usb['names'])}, but USB debugging is off or not allowed yet. The Device and setup page has the steps."
+                return f"{either('Windows', 'Linux')} sees {', '.join(self.usb['names'])}, but USB debugging is off or not allowed yet. The Device and setup page has the steps."
             return "No Android device is connected. The Device and setup page has the steps."
         if d.state == "unauthorized":
             return f"{d.name} waits for you to allow this computer. {setup_help.ALLOW_SHORT}"
@@ -303,12 +322,12 @@ class MainWindow(wx.Dialog):
             ok, words = False, "Stopped."
         self.write(errors.on_lines(words) + "\n\n")
         self.flush()
-        if self.FindFocus() is not self.output:
+        if w.focused(self) is not self.output:
             self.output.SetInsertionPoint(self.latest)
         self.say(words, True)
         if done:
             done(ok)
-        if self.settings["focus_output"] and self.IsActive() and self.FindFocus() is not self.output:
+        if self.settings["focus_output"] and self.IsActive() and w.focused(self) is not self.output:
             self.toggle_output()
 
     def run_steps(self, title, steps, long=False):
@@ -440,7 +459,7 @@ class MainWindow(wx.Dialog):
     # ----- output --------------------------------------------------------------------------------------------------
 
     def toggle_output(self):
-        now = self.FindFocus()
+        now = w.focused(self)
         if now is self.output:
             (self.back if self.back else self.current.first).SetFocus()
         else:
@@ -462,7 +481,7 @@ class MainWindow(wx.Dialog):
 
     def save_dialog(self, title, name, kinds):
         with wx.FileDialog(self, title, str(paths.documents_dir()), name, kinds, wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as d:
-            return d.GetPath() if d.ShowModal() == wx.ID_OK else ""
+            return w.name_ending(d.GetPath(), os.path.splitext(name)[1]) if d.ShowModal() == wx.ID_OK else ""
 
     def write_file(self, path, text):
         try:
@@ -506,7 +525,7 @@ class MainWindow(wx.Dialog):
         """Let the user choose an installed app; use(package) gets the answer."""
         if not self.ready():
             return
-        serial, focus = self.serial, self.FindFocus()
+        serial, focus = self.serial, w.focused(self)
 
         def load(flag):
             out = self.adb.shell(f"pm list packages {flag}", serial).out
@@ -988,12 +1007,18 @@ class MainWindow(wx.Dialog):
         with w.Dialog(self, "Options", (520, 200)) as d:
             speak = w.check(d, d.box, "Speak results through my screen reader", self.settings["speak"])
             move = w.check(d, d.box, "Go to the command output when a command ends", self.settings["focus_output"])
-            w.buttons(d, d.box, ("Open the folder with settings and logs", lambda: os.startfile(paths.data_dir())))
+            w.buttons(d, d.box, ("Open the folder with settings and logs", self.open_data_folder))
             d.finish(first=speak)
             if d.ShowModal() == wx.ID_OK:
                 self.settings["speak"], self.settings["focus_output"] = speak.GetValue(), move.GetValue()
                 speech.enabled = self.settings["speak"]
                 self.settings.save()
+
+    def open_data_folder(self):
+        if LINUX:
+            linux.open_folder(paths.data_dir())
+        else:
+            os.startfile(paths.data_dir())
 
     def help_text(self):
         return (f"{WINDOW_TITLE}, version {VERSION}\n\nKeys\n{keys.as_text()}\n\nPages\n" +
@@ -1020,7 +1045,7 @@ class MainWindow(wx.Dialog):
     def on_key(self, event):
         code, ctrl, shift, alt = event.GetKeyCode(), event.ControlDown(), event.ShiftDown(), event.AltDown()
         code = {wx.WXK_NUMPAD_PAGEDOWN: wx.WXK_PAGEDOWN, wx.WXK_NUMPAD_PAGEUP: wx.WXK_PAGEUP}.get(code, code)       # the same keys on the number pad
-        action, focus = None, self.FindFocus()
+        action, focus = None, w.focused(self)
         if not alt and not ctrl and not shift:
             action = {wx.WXK_ESCAPE: self.stop, wx.WXK_F1: self.help, wx.WXK_F2: self.say_status, wx.WXK_F3: self.normal_speech, wx.WXK_F5: self.refresh_all,
                       wx.WXK_F6: self.toggle_output, wx.WXK_F7: self.full_access, wx.WXK_F8: self.set_up, wx.WXK_F9: self.rescue_speech}.get(code)
@@ -1045,7 +1070,7 @@ class MainWindow(wx.Dialog):
                           ord("H"): self.help, ord("Q"): self.Close}.get(code)
         if action:
             action()
-        else:
+        elif not w.typed(event, focus):
             event.Skip()
 
     # ----- closing -------------------------------------------------------------------------------------------------

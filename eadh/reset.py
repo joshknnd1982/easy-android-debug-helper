@@ -15,7 +15,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from . import changes, device, errors, paths, screen
+from . import changes, device, errors, paths, screen, system
 from .adb import looks_failed, sh_quote
 
 NEW, TEST = "new", "test"
@@ -362,4 +362,4 @@ class Watch:
         """It is connected again. mark is from changes.identify."""
         return NOT_ERASED if mark and mark == self.facts.mark else f"{self.facts.name} is erased and connected again. Press F8 to set up its screen reader and speech engine."
 
-    SEEN = "Windows sees the device again, so the factory reset has probably finished. Now start its screen reader. The field After the reset, on the Factory reset page, says how."
+    SEEN = system.either("Windows", "Linux") + " sees the device again, so the factory reset has probably finished. Now start its screen reader. The field After the reset, on the Factory reset page, says how."

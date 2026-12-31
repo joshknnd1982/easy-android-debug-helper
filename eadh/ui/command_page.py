@@ -5,6 +5,7 @@ import wx
 
 from .. import paths, permissions, removal
 from ..catalog.core import Missing, build, preview
+from ..system import LINUX, either
 from . import widgets as w
 from .base import BasePage
 
@@ -62,6 +63,8 @@ class CommandPage(BasePage):
         self.fields_box.Clear(True)
         self.controls = {p.key: self.make(p) for p in c.params}
         self.fields.Thaw()
+        if LINUX:
+            self.fields.Show(bool(c.params))                # the Tab key would stop at an empty panel
         self.Layout()
         self.SetupScrolling(scroll_x=False, scrollToTop=False)
         self.show_preview()
@@ -108,7 +111,7 @@ class CommandPage(BasePage):
         else:
             style = {"open": wx.FD_OPEN | wx.FD_FILE_MUST_EXIST, "open_many": wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE, "save": wx.FD_SAVE}[p.kind]
             folder, name = os.path.split(control.GetValue()) if p.kind != "open_many" else ("", "")
-            with wx.FileDialog(self, p.label, folder, name, "All files (*.*)|*.*", style) as d:
+            with wx.FileDialog(self, p.label, folder, name, either("All files (*.*)|*.*", "All files|*"), style) as d:
                 if d.ShowModal() == wx.ID_OK:
                     value = " | ".join(d.GetPaths()) if p.kind == "open_many" else d.GetPath()
         if value is not None:

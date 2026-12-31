@@ -11,6 +11,7 @@ What is new in each version, newest first.
 - **New: erase the device and keep it connected.** The choice Ready for this PC uses Android's test mode, on Android 10 and later. The device skips its first setup and still trusts this PC, so F8 can set up speech at once. It is not for everyday use, and the page says why. How to test: choose it on the page before you press Factory reset now.
 - **New: a button for a device that is not here.** It opens Google Find Hub in your browser. How to test: press the button on the page.
 - **Fixed: the command for the device's own factory reset screen did not work.** It is on the page Restart, recovery and system updates, and is now called Open the device's own factory reset screen. How to test: run it. The device opens the erase screen, or the page System. Nothing is erased until you confirm on the device.
+- **New: the program also runs on Linux**, with the same pages, commands and keys. Linda and Orca speak its messages. It is a Nix package, made for Sona Linux, and brings adb, fastboot and scrcpy, so nothing has to be downloaded. The Windows program stays as it was. How to test: on Sona Linux install Easy Android Debug Helper, open it from the menu, and press F2. You hear whether a device is connected. The page linux/README.md tells what is different on Linux.
 
 The factory reset was tried on Google's virtual phones with Android 14 and Android 17, not on a real device.
 

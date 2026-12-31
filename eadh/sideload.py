@@ -9,10 +9,11 @@ from pathlib import Path
 
 from . import apkinfo, errors, log, origin
 from .adb import looks_failed, sh_quote
+from .system import either
 
 BUNDLES = (".apks", ".apkm", ".xapk")
 EXTENSIONS = (".apk",) + BUNDLES
-WILDCARD = ("Android apps (*.apk;*.apks;*.apkm;*.xapk)|*.apk;*.apks;*.apkm;*.xapk|All files (*.*)|*.*")
+WILDCARD = "Android apps (*.apk;*.apks;*.apkm;*.xapk)|*.apk;*.apks;*.apkm;*.xapk|" + either("All files (*.*)|*.*", "All files|*")
 
 OPTIONS = [      # key, label, adb flags, on by default
     ("grant", "Give each app all the permissions it asks for (runtime permissions)", ["-g"], False),

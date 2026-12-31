@@ -7,17 +7,20 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import APP_ID, VERSION, errors, log, paths
+from . import APP_ID, VERSION, adb, errors, log, paths
+from .system import LINUX, either
 
 BASE = "https://dl.google.com/android/repository/"
 FEED = BASE + "repository2-3.xml"
 LICENSE_URL = "https://developer.android.com/studio/terms"
-NEEDED = ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "fastboot.exe")
+NEEDED = ("adb", "fastboot") if LINUX else ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "fastboot.exe")
+HOST = either("windows", "linux")
 
 
 class InstallError(Exception):
@@ -28,8 +31,14 @@ def _open(url: str):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": f"{APP_ID}/{VERSION}"}), timeout=30)
 
 
-def pick_package(xml: str) -> dict:
-    """The newest stable platform tools for Windows: version, url, size and checksum."""
+def built_in() -> str:
+    """The folder of the tools that came with the program, as in its package for Sona Linux, or an empty string. They need no download."""
+    folder = os.environ.get("EADH_TOOLS_DIR", "") if LINUX else ""
+    return folder if folder and adb.Adb(folder).available else ""
+
+
+def pick_package(xml: str, host: str = HOST) -> dict:
+    """The newest stable platform tools for this system: version, url, size and checksum."""
     best = None
     for m in re.finditer(r'<remotePackage path="platform-tools">.*?</remotePackage>', xml, re.S):
         block = m.group(0)
@@ -37,7 +46,7 @@ def pick_package(xml: str) -> dict:
             continue
         version = tuple(int(n) for n in re.findall(r"<(?:major|minor|micro)>(\d+)<", block))
         for archive in re.findall(r"<archive>.*?</archive>", block, re.S):
-            if "<host-os>windows</host-os>" not in archive:
+            if f"<host-os>{host}</host-os>" not in archive:
                 continue
             url = re.search(r"<url>([\w.-]+\.zip)</url>", archive)
             size = re.search(r"<size>(\d+)</size>", archive)
@@ -46,7 +55,7 @@ def pick_package(xml: str) -> dict:
                 best = {"version": version, "url": BASE + url.group(1), "size": int(size.group(1)),
                         "algorithm": (sha.group(1) or "sha1").replace("-", ""), "checksum": sha.group(2).lower()}
     if not best:
-        raise InstallError("Google's list has no stable Windows package. What you can do: try again later, or download Platform Tools from developer.android.com and use the button Choose tools folder.")
+        raise InstallError(f"Google's list has no stable {either('Windows', 'Linux')} package. What you can do: try again later, or download Platform Tools from developer.android.com and use the button Choose tools folder.")
     return best
 
 
@@ -56,7 +65,7 @@ def latest() -> dict:
 
 
 def install(progress=None, stop=None) -> str:
-    """Download, check and unpack. Returns the folder with adb.exe. progress(percent, words) is optional."""
+    """Download, check and unpack. Returns the folder with adb. progress(percent, words) is optional."""
     say = progress or (lambda percent, words: None)
     try:
         say(0, "Asking Google for the newest version")
@@ -82,6 +91,8 @@ def install(progress=None, stop=None) -> str:
             say(92, "Unpacking")
             unpack(archive, Path(temp) / "new")
             new = Path(temp) / "new" / "platform-tools"
+            if LINUX:
+                make_ready(new)
             replace_folder(new, target)
         say(100, f"Platform tools {name} are installed")
         log.info(f"platform tools {name} installed in {target}")
@@ -103,6 +114,20 @@ def unpack(archive: Path, folder: Path) -> None:
     missing = [n for n in NEEDED if not (root / "platform-tools" / n).is_file()]
     if missing:
         raise InstallError("The download is not complete. Nothing was changed. What you can do: try again.")
+
+
+def make_ready(folder: Path) -> None:
+    """Linux only: a zip file does not keep the right to run a program, and Google's programs do not start on every Linux."""
+    for file in folder.iterdir():
+        if file.is_file() and file.read_bytes()[:4] == b"\x7fELF":
+            file.chmod(0o755)
+    try:
+        works = subprocess.run([str(folder / "adb"), "version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        works = False
+    if not works:
+        raise InstallError("Google's tools do not start on this Linux. Nothing was changed. What you can do: install adb and fastboot from your system's own programs. "
+                           "The package is often called android-tools. Then start this program again.")
 
 
 def replace_folder(new: Path, target: Path) -> None:
