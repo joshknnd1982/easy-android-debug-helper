@@ -520,6 +520,7 @@ def test_several_new_readers_and_engines_ask_for_the_combination(window, tmp_pat
     again = []
     monkeypatch.setattr(window, "set_up", lambda new=None: again.append(new))
     monkeypatch.setattr(window, "ask", lambda text: "another combination of" in text)
+    monkeypatch.setattr(window, "ask_or_leave", lambda text: False)
     window.ask_heard("PHONE1", "", {"tts_default_synth": "com.google.android.tts"})
     assert pump(lambda: again == [None], 10)
 
