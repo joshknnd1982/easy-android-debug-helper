@@ -2,6 +2,11 @@
 
 What is new in each version, newest first.
 
+## 1.4.1, 2027-01-01
+
+- **Fixed: the PIN or password of the device no longer gets into the log.** The commands Set a PIN, Remove the screen lock and Check a PIN wrote it into the log file on your computer, and so into a problem report, if you saved one. Text from the command Type text was written there too. The new version keeps all of that out, and takes it out of the logs that are on your computer already. If you sent somebody a problem report after you used one of these commands, change the PIN of the device. How to test: use Check a PIN with a made-up number, then save a problem report and search it for the number. It is not there.
+- **Better: Escape changes nothing when the program asks whether the device speaks.** The two questions whose answer No changes the device now have a Cancel button too. On Linux, Escape counted as No before, and speech rescue started. How to test: press Ctrl+Shift+Z after a change, and press Escape at the question whether the device still speaks. Nothing starts.
+
 ## 1.4.0, 2026-12-28
 
 - **New: factory reset from your PC.** The new page Factory reset erases everything on a phone, tablet, TV or other device, over USB or Wi-Fi. You press one button and answer one question. The PC does the rest, and you do not have to touch the device. This cannot be undone. How to test: use only a device whose contents you do not need. Press Ctrl+Shift+E, then Factory reset now, and answer Yes. You hear that the factory reset has started, and the device restarts.

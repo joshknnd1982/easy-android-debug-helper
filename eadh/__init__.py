@@ -3,7 +3,7 @@
 APP_NAME = "Easy Android Debug Helper"
 APP_ID = "EasyAndroidDebugHelper"
 AUTHOR = "Josh Kennedy"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 REPO_URL = "https://github.com/joshknnd1982/easy-android-debug-helper"
 ISSUES_URL = REPO_URL + "/issues"
 WINDOW_TITLE = f"{APP_NAME} by {AUTHOR}"

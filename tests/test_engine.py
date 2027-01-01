@@ -440,3 +440,26 @@ def test_tools_download_choice_and_safety(tmp_path):
 def test_log_hides_private_things():
     text = log.redact("run ['adb', 'pair', '192.168.1.2:37000', '123456'] me@example.com cmd wifi connect-network home wpa2 'my secret'")
     assert "123456" not in text and "example.com" not in text and "my secret" not in text
+
+
+@pytest.mark.parametrize("line", [
+    "run ['adb', '-s', 'X1', 'shell', 'locksettings set-pin --old 7391 8264']", "run ['adb', 'shell', \"locksettings clear --old '7391 b'\"]",
+    "locksettings verify --old 7391", "locksettings set-password --old 8264 7391", "locksettings set-pattern 7391",
+    "done code=0 in 0.31s, 20 characters: \"Pin set to '7391'\\n\"", "done code=0 in 0.31s, 9 characters: \"Old password '7391' didn't match\\n\"",
+    "run ['adb', 'shell', 'input text 7391']", "run ['adb', 'shell', 'input -d 2 text 7391']", "run ['adb', 'shell', 'input keyboard text 7391']"])
+def test_log_hides_the_lock_and_typed_text(line):
+    assert "7391" not in log.redact(line) and "8264" not in log.redact(line)
+
+
+def test_log_keeps_what_is_not_private():
+    for line in ("locksettings get-disabled", "input keyevent 26", "input tap 100 200", "the input was no text", "cmd input text"):
+        assert log.redact(line) == line
+
+
+def test_an_older_log_is_cleaned(tmp_path):
+    (tmp_path / "debug.log").write_text("first\nrun locksettings set-pin 7391\nlast\n", "utf-8")
+    (tmp_path / "debug.log.1").write_text("nothing private\n", "utf-8")
+    log._clean(tmp_path)
+    text = (tmp_path / "debug.log").read_text("utf-8")
+    assert "7391" not in text and text.startswith("first\n") and text.endswith("\nlast\n")
+    assert (tmp_path / "debug.log.1").read_text("utf-8") == "nothing private\n"

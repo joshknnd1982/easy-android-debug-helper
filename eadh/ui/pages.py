@@ -1153,7 +1153,7 @@ class AnyPage(BasePage):
         for s in lines:
             if s in history:
                 history.remove(s)
-            if not re.search(r"\bpair\b|passw|connect-network|--old|set-pin", s):          # secrets are not kept
+            if not re.search(r"\bpair\b|passw|connect-network|--old|set-p|locksettings", s):          # secrets are not kept
                 history.insert(0, s)
         del history[50:]
         self.main.run_steps(lines[0] if len(lines) == 1 else f"{len(lines)} commands", steps)

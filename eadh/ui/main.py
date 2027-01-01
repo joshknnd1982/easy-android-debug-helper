@@ -159,6 +159,11 @@ class MainWindow(wx.Dialog):
     def ask(self, text) -> bool:
         return wx.MessageBox(text, APP_NAME, wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) == wx.YES
 
+    def ask_or_leave(self, text):
+        """For a question whose No does something: True, False, or None for Cancel and Escape, which change nothing."""
+        answer = wx.MessageBox(text, APP_NAME, wx.YES_NO | wx.CANCEL | wx.NO_DEFAULT | wx.ICON_WARNING, self)
+        return {wx.YES: True, wx.NO: False}.get(answer)
+
     def copy_text(self, text, words):
         if wx.TheClipboard.Open():
             wx.TheClipboard.SetData(wx.TextDataObject(text))
@@ -978,14 +983,17 @@ class MainWindow(wx.Dialog):
 
     def ask_still_speaks(self):
         """Only a person can hear it. No brings speech back at once."""
-        if not self.closing and not self.job and not self.ask("Does the device still speak?\n\nYes: everything is well. No: speech rescue starts now and brings speech back."):
+        if not self.closing and not self.job and self.ask_or_leave("Does the device still speak?\n\nYes: everything is well. No: speech rescue starts now and brings speech back. Cancel: nothing is changed.") is False:
             self.rescue_speech()
 
     def ask_heard(self, serial, engine, undo):
         """Only a person can tell whether the device speaks. No puts back the screen reader, its volume key shortcut and the engine."""
         if self.closing:
             return
-        if self.ask("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, press Ctrl+Shift+Z or remove the app. Then you can choose another combination."):
+        heard = self.ask_or_leave("Does the device speak now?\n\nYes: keep the new speech. No: put back the screen reader, its volume key shortcut and the speech engine from before. The new app keeps its permissions; to take them away, press Ctrl+Shift+Z or remove the app. Then you can choose another combination. Cancel: nothing is changed now.")
+        if heard is None:
+            return
+        if heard:
             self.settings["undo_speech"].pop(serial, None)
             self.settings.save()
             return

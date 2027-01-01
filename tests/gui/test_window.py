@@ -60,6 +60,8 @@ class Window(MainWindow):
         self.asked.append(text)
         return self.answer
 
+    ask_or_leave = ask
+
 
 @pytest.fixture
 def window(app):
@@ -630,6 +632,16 @@ def test_no_speech_after_taking_back_starts_the_rescue(window):
     window.ask_still_speaks()
     finish(window)
     assert window.phone.secure["tts_default_synth"] == GOOGLE
+
+
+def test_escape_changes_nothing_on_the_device(window):
+    """Neither question whose No does something does it when the person only closes it."""
+    window.answer, before = None, dict(window.phone.secure)
+    window.settings["undo_speech"]["PHONE1"] = undo = {"tts_default_synth": GOOGLE}
+    window.ask_still_speaks()
+    window.ask_heard("PHONE1", "", undo)
+    assert len(window.asked) == 2 and all("Cancel: nothing is changed" in text for text in window.asked)
+    assert not window.job and window.phone.secure == before and window.settings["undo_speech"]["PHONE1"] == undo
 
 
 def test_changes_page(window):
