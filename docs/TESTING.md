@@ -65,6 +65,12 @@ GitHub runs these on Windows machines with 64-bit, 32-bit and ARM64 versions of 
 - The program on Windows was not connected to these virtual phones. They ran on Linux machines, with the same code for the reset, but without the window.
 - How speech is started in the first setup comes from Google's and Amazon's help pages. It was not tried.
 
+## Checked for version 1.4.1
+
+- The log, with a made-up PIN and made-up text: `tests/test_engine.py` has the commands that set, remove and check a PIN, password or pattern, those that type text, and Android's answers to them. What is not private stays in the log.
+- The built program, started with a log of an earlier version that had a PIN and a typed word in it: both were gone from the file afterwards, and the rest was still there.
+- Escape and Cancel at the two questions whether the device speaks: nothing changes on the simulated phone.
+
 ## Checked on Linux for version 1.4.0
 
 GitHub's Linux machines do this for every change on the branch `sona-linux` (`.github/workflows/nix.yml`).

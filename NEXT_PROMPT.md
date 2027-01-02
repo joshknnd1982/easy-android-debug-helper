@@ -1,22 +1,29 @@
 # Next prompt
 
-- Written: 2026-12-28, by Claude Code (Opus 5.6)
+- Written: 2027-01-02, by Claude Code (Opus 5.6)
 - Project: Easy Android Debug Helper, `C:\Users\<you>\OneDrive\dev\androidhelper`, https://github.com/joshknnd1982/easy-android-debug-helper
-- Status: version 1.4.0 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.4.0 (made from commit 285dc4a). There is one branch with everything in it: main.
+- Status: version 1.4.1 is released: https://github.com/joshknnd1982/easy-android-debug-helper/releases/tag/v1.4.1 (made from commit 57d60ac). The branch main is the Windows version. The branch sona-linux has the same program for Sona Linux and NixOS, released as linux-v1.4.1.
 
 ## Where we are
 
 The program is finished as `claude.md` asks (r1 to r8), with everything the owner added later. The last request, in 1.4.0: factory reset an Android device from the PC, as automated and hands-off as possible.
 
-## Done
+## New in 1.4.1
+
+- The PIN, password or pattern of the device, and text that is typed on it, stay out of the log and out of problem reports. An older log is cleaned when the program starts (`eadh/log.py`).
+- Escape and Cancel change nothing at the two questions whose No changes the device (`ask_or_leave` in `eadh/ui/main.py`).
+- All tests passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64, with installing, updating and removing. The published files were downloaded again, and their checksums fit. 1.4.1 was not installed on the owner's PC.
+- A release for Linux has a tag that starts with `linux-` and is never marked as the latest one.
+
+## Done before, up to 1.4.0
 
 - 37 pages, 538 commands, 1569 permissions with an explanation each, 64 kinds of access, 311 known built-in apps, more than 100 known errors.
 - New page Factory reset (Ctrl+Shift+E opens it, nothing more): `eadh/reset.py`, `eadh/ui/reset_page.py`. One button, one question. First a helper app that is a device administrator (`helper`, built by the workflow "Make the helper app", kept as `eadh/assets/helper/eraser.apk`), then the erase page of the device's own settings, operated by the program. Test mode is a choice.
 - The accessibility settings are saved first. The page says how to start speech in the first setup, for each kind of device.
 - Corrected: the old command for the device's own erase screen used a name that no tested Android version has.
-- Public repository with issues on, and the full releases 1.0.0 to 1.4.0. There were no open issues on 2026-12-28.
+- Public repository with issues on, and the full releases 1.0.0 to 1.4.0. There were no open issues on 2027-01-02.
 
-## Run for this version
+## Run for version 1.4.0
 
 - `python tests/run_all.py`: all 12 parts passed on the owner's PC and on GitHub's machines for x64, x86 and ARM64. The real key presses passed on GitHub's three machines.
 - A real erase of Google's virtual phones with the program's own code (`tests/device`, GitHub workflow "Factory reset on a virtual phone", started by hand): Android 14 and Android 17 with the helper app; Android 17 also with the erase page and with test mode. Everything was gone each time. `docs/TESTING.md` has the details.
